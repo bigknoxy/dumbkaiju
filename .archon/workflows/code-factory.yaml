@@ -1,0 +1,150 @@
+name: code-factory
+description: >
+  Repeatable, deterministic Archon Code Factory DAG. Separates deterministic
+  bash gates (environment bootstrap, syntax validation, build & verify, PR/CI ship)
+  from bounded LLM prompt nodes (spec intake and fresh-context architecture review).
+model: large
+
+inputs:
+  work:
+    default: ""
+    description: Optional change brief override; falls back to $ARGUMENTS when empty.
+
+nodes:
+  - id: intake-spec
+    prompt: |
+      Read `factory.yaml` in the repository root.
+      Optional work override: $INPUTS.work
+      Original invocation: $ARGUMENTS
+      Use the work override when it is non-empty; otherwise use the original invocation.
+
+      Write `$ARTIFACTS_DIR/spec.json` containing:
+      - `project`: project metadata from `factory.yaml`
+      - `stack_type`: stack type and bootstrap/validate/build commands
+      - `modules`: each module's `path`, `role`, and `constraints`
+      - `release`: release branch and PR/CI requirements
+      - `verify_cmds`: exact validation and build commands from `factory.yaml`
+      - `acceptance_criteria`: concrete checks required by `review-gate`
+
+      Return the structured JSON summary matching `output_format`.
+    output_format:
+      type: object
+      properties:
+        project: { type: string }
+        stack_type: { type: string }
+        spec_path: { type: string }
+        modules:
+          type: array
+          items: { type: string }
+        verify_cmds:
+          type: array
+          items: { type: string }
+        acceptance_criteria:
+          type: array
+          items: { type: string }
+      required: [project, stack_type, spec_path, modules, verify_cmds, acceptance_criteria]
+
+  - id: env-bootstrap
+    depends_on: [intake-spec]
+    bash: |
+      set -euo pipefail
+      echo "=== [Code Factory] Deterministic Environment Bootstrap ==="
+      command -v git >/dev/null
+      command -v gh >/dev/null
+      command -v python3 >/dev/null
+      command -v node >/dev/null
+
+      if ! command -v java >/dev/null 2>&1 || ! command -v xmllint >/dev/null 2>&1; then
+        if [ -x "./scripts/setup-headless-env.sh" ]; then
+          ./scripts/setup-headless-env.sh
+        else
+          if ! command -v xmllint >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+            DEBIAN_FRONTEND=noninteractive apt-get update -y
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libxml2-utils curl ca-certificates
+          fi
+          if ! command -v java >/dev/null 2>&1; then
+            JDK_DIR="/usr/local/jdk-21"
+            mkdir -p "$JDK_DIR"
+            ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
+            case "$ARCH" in
+              amd64|x86_64) ADOPT_ARCH="x64" ;;
+              arm64|aarch64) ADOPT_ARCH="aarch64" ;;
+              *) ADOPT_ARCH="$ARCH" ;;
+            esac
+            curl -fSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/${ADOPT_ARCH}/jdk/hotspot/normal/eclipse" -o /tmp/temurin21.tar.gz
+            tar -xzf /tmp/temurin21.tar.gz -C "$JDK_DIR" --strip-components=1
+            rm -f /tmp/temurin21.tar.gz
+            export JAVA_HOME="$JDK_DIR"
+            export PATH="$JAVA_HOME/bin:$PATH"
+          fi
+        fi
+      fi
+
+      if [ -f "gradle/wrapper/gradle-wrapper.properties" ]; then
+        if grep -q "services.gradle.org/distributions/" gradle/wrapper/gradle-wrapper.properties; then
+          echo "Switching Gradle wrapper distributionUrl to fast GitHub mirror..."
+          sed -i 's|https\\://services.gradle.org/distributions/|https\\://github.com/gradle/gradle-distributions/releases/download/v8.9.0/|g' gradle/wrapper/gradle-wrapper.properties
+        fi
+        grep "distributionUrl" gradle/wrapper/gradle-wrapper.properties
+      fi
+
+      git --version
+      gh --version | head -n 1
+      java -version
+      xmllint --version
+
+  - id: scaffold-validate
+    depends_on: [env-bootstrap]
+    bash: |
+      set -euo pipefail
+      echo "=== [Code Factory] Fast Deterministic Syntax Validation ==="
+      python3 -c "import tomllib; tomllib.load(open('gradle/libs.versions.toml', 'rb')); print('TOML_OK')"
+      python3 -c "import yaml, glob; files = sorted(glob.glob('.github/workflows/*.yml') + glob.glob('.archon/**/*.yaml', recursive=True) + ['factory.yaml']); [yaml.safe_load(open(f)) for f in files]; print(f'YAML_OK ({len(files)} files)')"
+      for script in scripts/*.sh; do
+        [ -f "$script" ] || continue
+        bash -n "$script"
+        echo "BASH_OK: $script"
+      done
+
+  - id: build-and-verify
+    depends_on: [scaffold-validate]
+    bash: |
+      set -euo pipefail
+      echo "=== [Code Factory] WFF XML, Docs JS & Full Module Build ==="
+      xmllint --noout watchface/src/main/res/raw/watchface.xml
+      node --check docs/app.js
+      ./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug --no-daemon
+
+  - id: review-gate
+    depends_on: [build-and-verify]
+    context: fresh
+    prompt: |
+      Audit the current repository state and `git diff` against `factory.yaml` and `$intake-spec.output` invariants.
+      Do not trust prior claims without reading the files and citing exact file paths and evidence:
+      1. `:watchface` has `android:hasCode="false"` in `watchface/src/main/AndroidManifest.xml` and zero Kotlin/Java files under `watchface/src/`.
+      2. `:app` and `:wear` maintain Wear Data Layer contract parity (`applicationId` parity in `app/build.gradle.kts` and `wear/build.gradle.kts`, `/dumbkaiju/state` DataClient payload keys, and `/dumbkaiju/toggle_pager` MessageClient path).
+      3. `docs/` (`docs/index.html`, `docs/styles.css`, `docs/app.js`) is mobile-responsive (`320px-1440px`) with no horizontal overflow.
+
+      Set `approved: true` only when every invariant is verified with file evidence; otherwise set `approved: false` and list exact blockers in `notes`.
+    output_format:
+      type: object
+      properties:
+        approved: { type: boolean }
+        notes:
+          type: array
+          items: { type: string }
+      required: [approved, notes]
+
+  - id: ship-pr
+    depends_on: [review-gate]
+    when: "$review-gate.output.approved == true"
+    bash: |
+      set -euo pipefail
+      BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+      if [ "$BRANCH" = "main" ]; then
+        echo "Refusing direct push to protected branch 'main'. Use a feature branch." >&2
+        exit 1
+      fi
+      git push -u origin "$BRANCH"
+      gh pr view "$BRANCH" >/dev/null 2>&1 || gh pr create --fill --base main
+      gh pr checks "$BRANCH" --watch

@@ -1,0 +1,45 @@
+# Dry-run stub fixture for `archon workflow test code-factory`
+fixture:
+  expect: completed
+  inputs:
+    work: "Verify DumbKaiju Code Factory DAG wiring"
+
+exec-code: false
+
+intake-spec:
+  project: dumbkaiju
+  stack_type: android-wear
+  spec_path: "$ARTIFACTS_DIR/spec.json"
+  modules:
+    - app
+    - watchface
+    - wear
+    - docs
+  verify_cmds:
+    - "python3 -c \"import tomllib; tomllib.load(open('gradle/libs.versions.toml', 'rb'))\""
+    - "xmllint --noout watchface/src/main/res/raw/watchface.xml"
+    - "node --check docs/app.js"
+    - "./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug --no-daemon"
+  acceptance_criteria:
+    - "watchface has android:hasCode=false and zero Kotlin/Java files"
+    - "app and wear share Wear Data Layer contract (/dumbkaiju/state, /dumbkaiju/toggle_pager)"
+    - "docs is mobile-responsive with zero horizontal overflow"
+
+env-bootstrap: "Environment verified (git, gh, python3, node, OpenJDK 21, xmllint, Gradle mirror)"
+
+scaffold-validate: |
+  TOML_OK
+  YAML_OK (6 files)
+  BASH_OK: scripts/build-and-push.sh
+  BASH_OK: scripts/setup-headless-env.sh
+
+build-and-verify: "BUILD SUCCESSFUL"
+
+review-gate:
+  approved: true
+  notes:
+    - "watchface/src/main/AndroidManifest.xml declares android:hasCode=\"false\" with zero Kotlin/Java sources"
+    - "app and wear share applicationId io.github.bigknoxy.dumbkaiju and /dumbkaiju/state + /dumbkaiju/toggle_pager contracts"
+    - "docs/index.html and docs/styles.css maintain 320px-1440px responsive layout with zero horizontal overflow"
+
+ship-pr: "PR opened and CI checks passed"

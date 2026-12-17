@@ -1,0 +1,59 @@
+# Generic Repeatable Code Factory Manifest
+# Copy this file to any repository and customize project, stack, modules, and release rules.
+
+project:
+  name: dumbkaiju
+  repo: bigknoxy/dumbkaiju
+  description: "Kaiju-themed retro minimalist dumb phone launcher & Pixel Watch 3 WFF v2 suite"
+  homepage: "https://bigknoxy.github.io/dumbkaiju/"
+  version: "1.0.0"
+
+stack:
+  type: android-wear
+  bootstrap_cmd: "./scripts/setup-headless-env.sh"
+  validate_cmds:
+    - "python3 -c \"import tomllib; tomllib.load(open('gradle/libs.versions.toml', 'rb'))\""
+    - "python3 -c \"import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/workflows/*.yml') + glob.glob('.archon/**/*.yaml', recursive=True) + ['factory.yaml']]\""
+    - "for f in scripts/*.sh; do bash -n \"$f\"; done"
+    - "xmllint --noout watchface/src/main/res/raw/watchface.xml"
+    - "node --check docs/app.js"
+  build_cmd: "./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug --no-daemon"
+
+modules:
+  - name: app
+    path: app/
+    role: "Phone Retro Launcher (Jetpack Compose, Material 3, DataStore, Wear Data Layer)"
+    constraints:
+      - "MAIN/HOME/DEFAULT intent filters in AndroidManifest.xml"
+      - "3 synchronized Kaiju themes (Showa CRT, Heisei Shin, 8-bit Pixel)"
+      - "Wear Data Layer contract parity (/dumbkaiju/state via DataClient, /dumbkaiju/toggle_pager via MessageClient)"
+  - name: watchface
+    path: watchface/
+    role: "Pure Declarative Watch Face Format v2 for Pixel Watch 3"
+    constraints:
+      - "android:hasCode=\"false\" in watchface/src/main/AndroidManifest.xml"
+      - "Zero Kotlin/Java source files under watchface/src/"
+      - "xmllint --noout watchface/src/main/res/raw/watchface.xml must pass"
+  - name: wear
+    path: wear/
+    role: "Wear OS Companion & ComplicationDataSourceService"
+    constraints:
+      - "applicationId matches :app (io.github.bigknoxy.dumbkaiju) for Wearable Data Layer sync"
+      - "Wear Data Layer contract parity (/dumbkaiju/state listener, /dumbkaiju/toggle_pager sender)"
+  - name: docs
+    path: docs/
+    role: "Static Kaiju-themed Landing Page & Docs (GitHub Pages)"
+    constraints:
+      - "Mobile-first responsive (320px-1440px, zero horizontal overflow)"
+      - "node --check docs/app.js must pass"
+      - "Path-filtered GitHub Pages deployment (docs/** only)"
+
+release:
+  branch: main
+  require_pr: true
+  require_ci: true
+  require_ci_check: build
+  enforce_admins: false
+  allow_force_pushes: false
+  allow_deletions: false
+  pages_path: docs

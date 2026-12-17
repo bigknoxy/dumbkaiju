@@ -88,6 +88,8 @@ html {
   font-family: var(--font-mono);
   font-size: 15px;
   line-height: 1.6;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 body {
@@ -96,6 +98,7 @@ body {
   color: var(--primary);
   min-height: 100vh;
   overflow-x: hidden;
+  max-width: 100%;
   position: relative;
 }
 
@@ -115,6 +118,8 @@ code {
   padding: 0.1rem 0.35rem;
   font-size: 0.86em;
   color: var(--primary);
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Theme Overlays: CRT Scanlines & Heisei Industrial Grid */
@@ -325,17 +330,28 @@ html[data-theme="heisei"] .heisei-grid {
   align-items: center;
 }
 
+.hero-grid > *,
+.cards-grid > *,
+.install-grid > *,
+.docs-grid > *,
+.checklist > * {
+  min-width: 0;
+}
+
 .terminal-window {
   background-color: var(--surface);
   border: var(--border-width) solid var(--border);
   box-shadow: var(--glow);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .terminal-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   padding: 10px 14px;
   background-color: var(--surface-elevated);
   border-bottom: var(--border-width) solid var(--border);
@@ -362,7 +378,7 @@ html[data-theme="heisei"] .heisei-grid {
 
 .hero-title {
   margin: 0 0 8px;
-  font-size: clamp(2.4rem, 5vw, 3.8rem);
+  font-size: clamp(2rem, 8vw, 3.8rem);
   line-height: 1.02;
   letter-spacing: 0.08em;
   font-weight: 800;
@@ -374,7 +390,7 @@ html[data-theme="heisei"] .heisei-grid {
 
 html[data-theme="pixel8bit"] .hero-title {
   font-family: var(--font-pixel);
-  font-size: clamp(3rem, 6vw, 4.6rem);
+  font-size: clamp(2.5rem, 10vw, 4.6rem);
   letter-spacing: 0.05em;
 }
 
@@ -406,6 +422,7 @@ html[data-theme="pixel8bit"] .hero-title {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .metric-label {
@@ -430,11 +447,13 @@ html[data-theme="pixel8bit"] .hero-title {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 44px;
   padding: 11px 16px;
   font-family: var(--font-mono);
   font-size: 0.82rem;
   font-weight: 700;
   letter-spacing: 0.06em;
+  text-align: center;
   border: var(--border-width) solid var(--border);
   cursor: pointer;
   transition: transform 0.1s ease, background-color 0.12s ease, color 0.12s ease;
@@ -473,13 +492,16 @@ html[data-theme="pixel8bit"] .hero-title {
   border: var(--border-width) solid var(--border);
   padding: 14px;
   box-shadow: var(--glow);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .preview-header-strip {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -517,12 +539,14 @@ html[data-theme="pixel8bit"] .hero-title {
 /* Phone Mockup */
 .phone-frame {
   width: 280px;
+  max-width: 100%;
   background-color: var(--bg);
   border: 2px solid var(--border);
   padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .phone-speaker {
@@ -548,7 +572,8 @@ html[data-theme="pixel8bit"] .hero-title {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px 6px;
 }
 
 .phone-badge {
@@ -666,6 +691,8 @@ button.phone-btn {
   flex-direction: column;
   align-items: center;
   position: relative;
+  padding: 0 10px;
+  max-width: 100%;
 }
 
 .watch-strap {
@@ -686,8 +713,8 @@ button.phone-btn {
 
 .watch-crown {
   position: absolute;
-  right: -7px;
-  top: 50%;
+  right: 2px;
+  top: 136px;
   transform: translateY(-50%);
   width: 8px;
   height: 28px;
@@ -842,13 +869,16 @@ html[data-theme="pixel8bit"] .comp-title {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .card-top {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   border-bottom: 1px solid var(--border-subtle);
   padding-bottom: 10px;
 }
@@ -884,6 +914,8 @@ html[data-theme="pixel8bit"] .comp-title {
   font-size: 0.76rem !important;
   color: var(--accent);
   font-weight: 700;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .spec-list {
@@ -908,6 +940,8 @@ html[data-theme="pixel8bit"] .comp-title {
 .code-block-wrap {
   border: var(--border-width) solid var(--border-subtle);
   background-color: var(--code-bg);
+  min-width: 0;
+  max-width: 100%;
 }
 
 .code-header {
@@ -924,6 +958,11 @@ html[data-theme="pixel8bit"] .comp-title {
   letter-spacing: 0.06em;
 }
 
+.code-header span {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 .copy-btn {
   appearance: none;
   background-color: transparent;
@@ -932,7 +971,13 @@ html[data-theme="pixel8bit"] .comp-title {
   font-family: var(--font-mono);
   font-size: 0.68rem;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 4px 8px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -949,8 +994,10 @@ html[data-theme="pixel8bit"] .comp-title {
 
 pre {
   margin: 0;
-  padding: 12px;
+  padding: 12px 14px;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   font-size: 0.8rem;
   line-height: 1.5;
 }
@@ -960,6 +1007,9 @@ pre code {
   border: none;
   padding: 0;
   font-size: inherit;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: pre;
 }
 
 /* Permissions Checklist */
@@ -980,6 +1030,8 @@ pre code {
   border: var(--border-width) solid var(--border-subtle);
   background-color: var(--bg);
   padding: 12px;
+  min-width: 0;
+  min-height: 44px;
   cursor: pointer;
   transition: border-color 0.12s ease;
 }
@@ -1022,6 +1074,8 @@ pre code {
   flex-direction: column;
   gap: 5px;
   font-size: 0.82rem;
+  min-width: 0;
+  flex: 1;
 }
 
 .check-content code {
@@ -1035,12 +1089,17 @@ pre code {
 }
 
 /* Contract Table */
-.contract-table-wrap {
+.contract-table-wrap,
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .contract-table {
   width: 100%;
+  min-width: 540px;
   border-collapse: collapse;
   font-size: 0.83rem;
 }
@@ -1102,16 +1161,334 @@ pre code {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
+  .topbar {
+    position: static;
+  }
+
+  .topbar-inner {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 10px;
+  }
+
+  .brand {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 10px;
+  }
+
   .nav-links {
-    display: none;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 14px;
+    width: 100%;
+  }
+
+  .nav-links a {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 6px;
+  }
+
+  .theme-controls {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .theme-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    border: none;
+    background-color: transparent;
+  }
+
+  .theme-btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+    padding: 8px 10px;
+    border: var(--border-width) solid var(--border);
+    background-color: var(--surface);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .theme-btn + .theme-btn {
+    border-left: var(--border-width) solid var(--border);
+  }
+
+  .scanline-toggle {
+    min-height: 40px;
+    padding: 8px 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    white-space: nowrap;
+  }
+
+  .section {
+    padding: 44px 0;
+  }
+
+  .hero {
+    padding: 28px 0 44px;
+  }
+
+  .hero-grid {
+    gap: 24px;
   }
 
   .hero-metrics {
     grid-template-columns: 1fr;
   }
 
-  .topbar-inner {
+  .hero-ctas {
+    flex-direction: column;
+  }
+
+  .hero-ctas .btn,
+  .card-cta .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .devices-stage {
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .phone-frame {
+    width: 100%;
+    max-width: 320px;
+    margin: 0 auto;
+  }
+
+  .phone-clock {
+    font-size: clamp(1.6rem, 8vw, 2rem);
+  }
+
+  html[data-theme="pixel8bit"] .phone-clock {
+    font-size: clamp(2rem, 10vw, 2.5rem);
+  }
+
+  .phone-btn,
+  .mini-action-btn {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
+  }
+
+  .watch-bezel {
+    width: min(240px, 72vw);
+    height: min(240px, 72vw);
+  }
+
+  .watch-face {
+    padding: clamp(10px, 3.5vw, 16px) clamp(10px, 3vw, 14px);
+  }
+
+  .watch-time {
+    font-size: clamp(1.85rem, 8.5vw, 2.3rem);
+  }
+
+  html[data-theme="pixel8bit"] .watch-time {
+    font-size: clamp(2.1rem, 10vw, 2.75rem);
+  }
+
+  .watch-crown {
+    top: calc(22px + min(120px, 36vw));
+  }
+
+  .copy-btn {
+    min-height: 40px;
+    padding: 4px 10px;
+  }
+
+  .check-item {
+    min-height: 44px;
+    padding: 14px 12px;
+  }
+
+  .footer-inner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .footer-links {
+    flex-wrap: wrap;
+    gap: 8px 16px;
+  }
+
+  .footer-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 480px) {
+  .container {
+    padding: 0 14px;
+  }
+
+  .terminal-body {
+    padding: 16px 14px;
+  }
+
+  .kaiju-card {
+    padding: 14px;
+  }
+
+  .hero-preview {
+    padding: 12px;
+  }
+
+  .theme-btn,
+  .scanline-toggle {
+    font-size: 0.7rem;
+    padding: 8px;
+  }
+
+  .code-header {
+    padding: 8px 10px;
+  }
+
+  pre {
+    padding: 10px 12px;
+    font-size: 0.75rem;
+  }
+}
+
+/* ==========================================================================
+   Mobile & Small-Viewport Polish (320px - 768px)
+   ========================================================================== */
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.page-shell,
+.hero-grid,
+.hero-copy,
+.hero-preview,
+.section-card,
+.cards-grid,
+.install-grid,
+.docs-grid {
+  min-width: 0;
+}
+
+pre,
+.code-block,
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .topbar-inner {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 10px 14px;
+  }
+
+  .topbar-controls,
+  .theme-switcher {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .theme-btn,
+  .scanline-btn,
+  .btn,
+  .mini-action-btn {
+    min-height: 40px;
+  }
+
+  .page-shell {
+    padding: 16px 14px 48px;
+  }
+
+  .hero-grid {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .hero-ctas {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hero-ctas .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .preview-header-strip {
+    flex-wrap: wrap;
+  }
+
+  .devices-stage {
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .phone-frame {
+    width: 100%;
+    max-width: 310px;
+  }
+
+  .watch-bezel,
+  .watch-face {
+    width: min(230px, 72vw);
+    height: min(230px, 72vw);
+  }
+
+  .cards-grid,
+  .install-grid,
+  .docs-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .code-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .code-block pre {
+    font-size: 0.78rem;
+    padding: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .hero-title {
+    font-size: 1.65rem;
+    word-break: break-word;
+  }
+
+  .phone-clock {
+    font-size: 1.75rem;
+  }
+
+  .theme-btn,
+  .scanline-btn {
+    font-size: 0.72rem;
+    padding: 6px 8px;
   }
 }
