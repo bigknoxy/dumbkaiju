@@ -68,6 +68,15 @@ jobs:
       - name: Validate watchface.xml
         run: xmllint --noout watchface/src/main/res/raw/watchface.xml
 
+      - name: Restore persistent signing keystore
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          mkdir -p "$HOME/.android"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
       - name: Build debug APKs
         run: |
           ./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug \
