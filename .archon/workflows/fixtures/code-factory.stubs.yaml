@@ -34,6 +34,9 @@ scaffold-validate: |
   BASH_OK: scripts/setup-headless-env.sh
 
 build-and-verify: "BUILD SUCCESSFUL"
+sync-docs:
+  docs_updated: true
+  summary: "Synced README.md and docs/index.html with latest user-facing changes"
 
 review-gate:
   approved: true

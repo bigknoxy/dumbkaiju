@@ -79,6 +79,7 @@ adb -s <WATCH_IP:PORT> install -r wear/build/outputs/apk/debug/wear-debug.apk
 After installing `:app` on your phone, grant these three permissions once in Android Settings (or via the launcher's Settings screen):
 
 - **Usage Access** (`Settings -> Apps -> Special app access -> Usage access -> DumbKaiju`) — tracks daily screen-time and app launches for Insights and synced watch complications.
+  > **Android 13/14/15 Sideload Note:** If the Usage Access toggle is grayed out (*"Restricted setting"*), tap **`[1. OPEN APP INFO (RESTRICTED SETTINGS)]`** in Insights (or open **Settings → Apps → DumbKaiju**), tap the **⋮** menu (top-right) → **Allow restricted settings**, then enable Usage Access.
 - **Do Not Disturb Access** (`Settings -> Apps -> Special app access -> Do Not Disturb access -> DumbKaiju`) — lets Pager Mode switch interruption filters automatically from your phone or watch.
 - **Default Home App** (`Settings -> Apps -> Default apps -> Home app -> DumbKaiju`) — activates DumbKaiju as your minimalist phone launcher.
 
