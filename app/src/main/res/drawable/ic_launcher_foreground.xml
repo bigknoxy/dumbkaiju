@@ -2,13 +2,27 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <!-- Pixelated Kaiju Dorsal Silhouette -->
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Subtle tactical radar ring -->
     <path
-        android:fillColor="#33FF33"
-        android:pathData="M7,6h2v2h-2zM10,5h3v2h-3zM14,6h2v2h-2zM6,8h11v2h-11zM5,10h13v3h-13zM7,13h9v3h-9zM7,16h3v2h-3zM13,16h3v2h-3z" />
+        android:strokeColor="#33FF33"
+        android:strokeAlpha="0.35"
+        android:strokeWidth="2"
+        android:pathData="M54,18A36,36 0 1,1 53.9,18Z" />
+    <!-- Glowing amber dorsal plates -->
     <path
         android:fillColor="#FFB000"
-        android:pathData="M14,9h2v2h-2z" />
+        android:pathData="M42,36 L30,24 L48,30 Z M37,52 L24,43 L41,44 Z M34,67 L22,62 L38,59 Z" />
+    <!-- Kaiju roaring silhouette -->
+    <path
+        android:fillColor="#33FF33"
+        android:pathData="M35,84 L38,52 L44,34 L57,28 L79,34 L84,42 L64,46 L79,53 L75,60 L58,58 L65,84 Z" />
+    <!-- Eye cutout -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M58,34 L65,34 L65,39 L58,39 Z" />
+    <path
+        android:fillColor="#FFB000"
+        android:pathData="M60,35.5 L63.5,35.5 L63.5,37.5 L60,37.5 Z" />
 </vector>

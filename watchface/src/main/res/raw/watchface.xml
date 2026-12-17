@@ -35,8 +35,14 @@
             </Ellipse>
         </PartDraw>
 
+        <!-- Minimalist Kaiju Dorsal Crest Emblem (hidden in Ambient Mode) -->
+        <PartImage x="201" y="22" width="48" height="30">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Image resource="kaiju_crest" />
+        </PartImage>
+
         <!-- Header telemetry tag (hidden in Ambient Mode) -->
-        <PartText x="95" y="42" width="260" height="28">
+        <PartText x="95" y="54" width="260" height="24">
             <Variant mode="AMBIENT" target="alpha" value="0" />
             <Text align="CENTER" ellipsis="FALSE">
                 <Font family="SYNC_TO_DEVICE" size="18" weight="BOLD" color="[CONFIGURATION.theme_color.1]">

@@ -41,6 +41,7 @@ import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuCrestEmblem
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
 import io.github.bigknoxy.dumbkaiju.ui.components.formatDuration
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
@@ -130,11 +131,21 @@ fun HomeScreen(
                     )
                 }
 
-                Text(
-                    text = timeFormat.format(currentDate),
-                    style = MaterialTheme.typography.displayLarge,
-                    color = palette.primary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = timeFormat.format(currentDate),
+                        style = MaterialTheme.typography.displayLarge,
+                        color = palette.primary
+                    )
+                    KaijuCrestEmblem(
+                        themeMode = uiState.settings.themeMode,
+                        size = 56.dp
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

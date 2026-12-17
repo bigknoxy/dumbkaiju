@@ -33,6 +33,7 @@ fun InsightsScreen(
     usageReport: DailyUsageReport,
     onNavigateHome: () -> Unit,
     onGrantUsageAccess: () -> Unit,
+    onOpenAppDetails: () -> Unit,
     onRefreshUsage: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -68,9 +69,19 @@ fun InsightsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.primary
                     )
+                    Text(
+                        text = "SIDELOADED ON ANDROID 13+? IF THE TOGGLE IS GRAYED OUT (\"RESTRICTED SETTING\"), TAP [OPEN APP INFO] BELOW -> TAP ⋮ (TOP-RIGHT) -> \"ALLOW RESTRICTED SETTINGS\", THEN GRANT USAGE ACCESS.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                     KaijuButton(
-                        label = "[GRANT USAGE ACCESS]",
+                        label = "[1. OPEN APP INFO (RESTRICTED SETTINGS)]",
+                        onClick = onOpenAppDetails,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    KaijuButton(
+                        label = "[2. GRANT USAGE ACCESS]",
                         onClick = onGrantUsageAccess,
                         filled = true,
                         accent = true,

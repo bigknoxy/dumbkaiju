@@ -52,8 +52,18 @@ class MainActivity : ComponentActivity() {
                 viewModel = viewModel,
                 activityLifecycle = lifecycle,
                 onOpenUsageAccessSettings = {
-                    runCatching {
+                    val launched = runCatching {
                         startActivity(viewModel.usageStatsHelper.createUsageAccessSettingsIntent())
+                    }.isSuccess
+                    if (!launched) {
+                        runCatching {
+                            startActivity(viewModel.usageStatsHelper.createUsageAccessSettingsFallbackIntent())
+                        }
+                    }
+                },
+                onOpenAppDetailsSettings = {
+                    runCatching {
+                        startActivity(viewModel.usageStatsHelper.createAppDetailsSettingsIntent())
                     }
                 },
                 onOpenDndPolicySettings = {
@@ -80,6 +90,7 @@ private fun DumbKaijuApp(
     viewModel: LauncherViewModel,
     activityLifecycle: Lifecycle,
     onOpenUsageAccessSettings: () -> Unit,
+    onOpenAppDetailsSettings: () -> Unit,
     onOpenDndPolicySettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -97,8 +108,11 @@ private fun DumbKaijuApp(
         }
     }
 
-    BackHandler(enabled = uiState.currentScreen != LauncherScreen.HOME) {
-        viewModel.navigateTo(LauncherScreen.HOME)
+    // Intercept Back on Home so DumbKaiju behaves as a true launcher and never exits to another home app.
+    BackHandler(enabled = true) {
+        if (uiState.currentScreen != LauncherScreen.HOME) {
+            viewModel.navigateTo(LauncherScreen.HOME)
+        }
     }
 
     KaijuTheme(
@@ -167,6 +181,7 @@ private fun DumbKaijuApp(
                         usageReport = uiState.usageReport,
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
                         onGrantUsageAccess = onOpenUsageAccessSettings,
+                        onOpenAppDetails = onOpenAppDetailsSettings,
                         onRefreshUsage = viewModel::refreshUsageStats
                     )
                 }
