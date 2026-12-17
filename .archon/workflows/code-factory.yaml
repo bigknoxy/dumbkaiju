@@ -115,8 +115,25 @@ nodes:
       node --check docs/app.js
       ./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug --no-daemon
 
-  - id: review-gate
+  - id: sync-docs
     depends_on: [build-and-verify]
+    prompt: |
+      Inspect `git diff main...HEAD` and determine whether any user-facing features,
+      permissions, install steps, or architecture contracts changed.
+      - If user-facing changes exist, update `README.md` and `docs/index.html` concisely
+        so documentation and the GitHub Pages landing page stay 100% accurate.
+      - If no user-facing changes exist, leave `README.md` and `docs/` untouched so the
+        path-filtered GitHub Pages workflow (`docs/**`) only deploys when needed.
+      Return `{ "docs_updated": true|false, "summary": "..." }`.
+    output_format:
+      type: object
+      properties:
+        docs_updated: { type: boolean }
+        summary: { type: string }
+      required: [docs_updated, summary]
+
+  - id: review-gate
+    depends_on: [sync-docs]
     context: fresh
     prompt: |
       Audit the current repository state and `git diff` against `factory.yaml` and `$intake-spec.output` invariants.
