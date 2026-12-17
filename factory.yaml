@@ -1,0 +1,53 @@
+# Generic Repeatable Code Factory Manifest
+# Copy this file to any new repository and customize stack, modules, and release rules.
+
+project:
+  name: dumbkaiju
+  repo: bigknoxy/dumbkaiju
+  description: "Kaiju-themed retro minimalist dumb phone launcher & Pixel Watch 3 WFF v2 suite"
+  homepage: "https://bigknoxy.github.io/dumbkaiju/"
+  version: "1.0.0"
+
+stack:
+  type: android-wear
+  bootstrap_cmd: "./scripts/setup-headless-env.sh"
+  validate_cmds:
+    - "xmllint --noout watchface/src/main/res/raw/watchface.xml"
+    - "node --check docs/app.js"
+    - "python3 -c \"import tomllib; tomllib.load(open('gradle/libs.versions.toml', 'rb'))\""
+  build_cmd: "./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug --no-daemon"
+
+modules:
+  - name: app
+    path: app/
+    role: "Phone Retro Launcher (Jetpack Compose, Material 3, DataStore, Wear Data Layer)"
+    constraints:
+      - "MAIN/HOME/DEFAULT intent filters"
+      - "3 synchronized Kaiju themes (Showa CRT, Heisei Shin, 8-bit Pixel)"
+  - name: watchface
+    path: watchface/
+    role: "Pure Declarative Watch Face Format v2 for Pixel Watch 3"
+    constraints:
+      - "android:hasCode=\"false\" in AndroidManifest.xml"
+      - "Zero Kotlin/Java source files"
+      - "xmllint --noout watchface/src/main/res/raw/watchface.xml must pass"
+  - name: wear
+    path: wear/
+    role: "Wear OS Companion & ComplicationDataSourceService"
+    constraints:
+      - "applicationId matches :app for Wearable Data Layer sync"
+  - name: docs
+    path: docs/
+    role: "Static Kaiju-themed Landing Page & Docs (GitHub Pages)"
+    constraints:
+      - "Mobile-first responsive (320px–1440px, zero horizontal overflow)"
+      - "Path-filtered GitHub Pages deployment (docs/** only)"
+
+release:
+  default_branch: main
+  require_pr: true
+  require_ci_check: build
+  enforce_admins: false
+  allow_force_pushes: false
+  allow_deletions: false
+  pages_path: docs

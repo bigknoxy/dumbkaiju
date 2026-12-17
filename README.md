@@ -1,6 +1,6 @@
-# `[MONARCH-TERM v1.0]` // DUMB_KAIJU
+# DumbKaiju
 
-> **Minimalist Kaiju Dumb Phone Launcher & Pixel Watch 3 Suite**
+**`[MONARCH-TERM v1.0]`** — *Minimalist Kaiju Dumb Phone Launcher & Pixel Watch 3 Suite*
 
 [![CI Build](https://img.shields.io/github/actions/workflow/status/bigknoxy/dumbkaiju/ci.yml?label=CI%20Build&style=flat-square&color=33FF33&labelColor=000000)](https://github.com/bigknoxy/dumbkaiju/actions)
 [![Latest Release](https://img.shields.io/github/v/release/bigknoxy/dumbkaiju?label=Latest%20Release&style=flat-square&color=FFB000&labelColor=000000)](https://github.com/bigknoxy/dumbkaiju/releases/latest)

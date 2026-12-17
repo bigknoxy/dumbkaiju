@@ -1,0 +1,23 @@
+# Dry-run stub fixture for `archon workflow test code-factory`
+nodes:
+  intake-spec:
+    output: |
+      {
+        "project": "dumbkaiju",
+        "modules": ["app", "watchface", "wear", "docs"],
+        "status": "spec_ready"
+      }
+  env-bootstrap:
+    output: "Environment verified (OpenJDK 21, xmllint, Android SDK 34/35)"
+  scaffold-validate:
+    output: "TOML_OK\nYAML_OK"
+  build-and-verify:
+    output: "BUILD SUCCESSFUL"
+  review-gate:
+    output: |
+      {
+        "approved": true,
+        "notes": ["All factory.yaml invariants verified"]
+      }
+  ship-pr:
+    output: "PR created and CI checks passed"

@@ -1,0 +1,73 @@
+name: code-factory
+description: >
+  Repeatable, deterministic Archon Code Factory DAG. Separates deterministic
+  bash gates (environment, syntax validation, build, git/PR/CI) from bounded
+  LLM prompt nodes (spec intake and architecture review).
+
+nodes:
+  - id: intake-spec
+    prompt: |
+      Read `factory.yaml` and the user request.
+      Output a concise JSON specification (`spec.json`) listing:
+      - module boundaries and invariants from `factory.yaml`
+      - exact validation and build commands
+      - acceptance criteria for the final review gate
+    output_format: json
+
+  - id: env-bootstrap
+    depends_on: [intake-spec]
+    bash: |
+      set -euo pipefail
+      echo "=== [Code Factory] Deterministic Environment Check ==="
+      command -v git >/dev/null
+      command -v gh >/dev/null
+      if [ -x "./scripts/setup-headless-env.sh" ]; then
+        if ! command -v java >/dev/null 2>&1 || ! command -v xmllint >/dev/null 2>&1; then
+          ./scripts/setup-headless-env.sh
+        fi
+      fi
+      java -version
+      xmllint --version
+
+  - id: scaffold-validate
+    depends_on: [env-bootstrap]
+    bash: |
+      set -euo pipefail
+      echo "=== [Code Factory] Fast Deterministic Syntax Validation ==="
+      python3 -c "import tomllib; tomllib.load(open('gradle/libs.versions.toml', 'rb')); print('TOML_OK')"
+      python3 -c "import yaml, glob; [yaml.safe_load(open(f)) for f in glob.glob('.github/**/*.yml', recursive=True) + glob.glob('.archon/**/*.yaml', recursive=True) + ['factory.yaml']]; print('YAML_OK')"
+      bash -n scripts/setup-headless-env.sh
+      bash -n scripts/build-and-push.sh
+      node --check docs/app.js
+
+  - id: build-and-verify
+    depends_on: [scaffold-validate]
+    bash: |
+      set -euo pipefail
+      echo "=== [Code Factory] WFF XML & Full Module Build ==="
+      xmllint --noout watchface/src/main/res/raw/watchface.xml
+      ./gradlew :app:assembleDebug :watchface:assembleDebug :wear:assembleDebug --no-daemon
+
+  - id: review-gate
+    depends_on: [build-and-verify]
+    prompt: |
+      Audit the current git diff against `factory.yaml` invariants:
+      1. `:watchface` has `android:hasCode="false"` and zero Kotlin/Java files.
+      2. `:app` and `:wear` Data Layer contract (`/dumbkaiju/state`, `/dumbkaiju/toggle_pager`) is aligned.
+      3. `docs/` is mobile-responsive with no horizontal overflow.
+      4. `README.md` accurately reflects architecture, install steps, and release workflow.
+      Return `{ "approved": true|false, "notes": [...] }`.
+    output_format: json
+
+  - id: ship-pr
+    depends_on: [review-gate]
+    bash: |
+      set -euo pipefail
+      BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+      if [ "$BRANCH" = "main" ]; then
+        echo "Refusing direct push to protected branch 'main'. Use a feature branch."
+        exit 1
+      fi
+      git push -u origin "$BRANCH"
+      gh pr view "$BRANCH" >/dev/null 2>&1 || gh pr create --fill --base main
+      gh pr checks "$BRANCH" --watch
