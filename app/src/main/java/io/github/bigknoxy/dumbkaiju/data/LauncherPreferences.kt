@@ -1,0 +1,190 @@
+package io.github.bigknoxy.dumbkaiju.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dumbkaiju_prefs")
+
+data class LauncherSettings(
+    val themeMode: KaijuThemeMode = KaijuThemeMode.SHOWA_CRT,
+    val scanlinesEnabled: Boolean = true,
+    val pagerModeActive: Boolean = false,
+    val essentialPackages: Set<String> = emptySet(),
+    val restrictedPackages: Set<String> = emptySet(),
+    val pauseCodeEnabled: Boolean = true,
+    val pauseCodeLength: Int = 4,
+    val pauseCode: String = DEFAULT_PAUSE_CODE,
+    val essentialsSeeded: Boolean = false
+) {
+    companion object {
+        const val DEFAULT_PAUSE_CODE = "1954"
+        const val MAX_ESSENTIAL_SLOTS = 8
+        val VALID_CODE_LENGTHS = listOf(4, 6, 8)
+    }
+}
+
+class LauncherPreferences(private val context: Context) {
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val SCANLINES_ENABLED = booleanPreferencesKey("scanlines_enabled")
+        val PAGER_MODE_ACTIVE = booleanPreferencesKey("pager_mode_active")
+        val ESSENTIAL_PACKAGES = stringSetPreferencesKey("essential_packages")
+        val RESTRICTED_PACKAGES = stringSetPreferencesKey("restricted_packages")
+        val PAUSE_CODE_ENABLED = booleanPreferencesKey("pause_code_enabled")
+        val PAUSE_CODE_LENGTH = intPreferencesKey("pause_code_length")
+        val PAUSE_CODE = stringPreferencesKey("pause_code")
+        val ESSENTIALS_SEEDED = booleanPreferencesKey("essentials_seeded")
+    }
+
+    val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
+        val rawTheme = prefs[Keys.THEME_MODE]
+        val themeMode = KaijuThemeMode.entries.firstOrNull { it.name == rawTheme }
+            ?: KaijuThemeMode.SHOWA_CRT
+        val rawLength = prefs[Keys.PAUSE_CODE_LENGTH] ?: 4
+        val codeLength = if (rawLength in LauncherSettings.VALID_CODE_LENGTHS) rawLength else 4
+        val rawCode = prefs[Keys.PAUSE_CODE] ?: LauncherSettings.DEFAULT_PAUSE_CODE
+
+        LauncherSettings(
+            themeMode = themeMode,
+            scanlinesEnabled = prefs[Keys.SCANLINES_ENABLED] ?: true,
+            pagerModeActive = prefs[Keys.PAGER_MODE_ACTIVE] ?: false,
+            essentialPackages = prefs[Keys.ESSENTIAL_PACKAGES] ?: emptySet(),
+            restrictedPackages = prefs[Keys.RESTRICTED_PACKAGES] ?: emptySet(),
+            pauseCodeEnabled = prefs[Keys.PAUSE_CODE_ENABLED] ?: true,
+            pauseCodeLength = codeLength,
+            pauseCode = normalizeCode(rawCode, codeLength),
+            essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false
+        )
+    }
+
+    suspend fun setThemeMode(mode: KaijuThemeMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.THEME_MODE] = mode.name
+        }
+    }
+
+    suspend fun setScanlinesEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SCANLINES_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setPagerModeActive(active: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PAGER_MODE_ACTIVE] = active
+        }
+    }
+
+    suspend fun togglePagerMode(): Boolean {
+        var newState = false
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PAGER_MODE_ACTIVE] ?: false
+            newState = !current
+            prefs[Keys.PAGER_MODE_ACTIVE] = newState
+        }
+        return newState
+    }
+
+    suspend fun seedDefaultEssentialsIfNeeded(candidatePackages: Set<String>) {
+        context.dataStore.edit { prefs ->
+            val alreadySeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false
+            if (!alreadySeeded) {
+                val existing = prefs[Keys.ESSENTIAL_PACKAGES] ?: emptySet()
+                if (existing.isEmpty() && candidatePackages.isNotEmpty()) {
+                    prefs[Keys.ESSENTIAL_PACKAGES] = candidatePackages
+                        .take(LauncherSettings.MAX_ESSENTIAL_SLOTS)
+                        .toSet()
+                }
+                prefs[Keys.ESSENTIALS_SEEDED] = true
+            }
+        }
+    }
+
+    suspend fun setEssentialPackage(packageName: String, essential: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.ESSENTIAL_PACKAGES] ?: emptySet()).toMutableSet()
+            if (essential) {
+                if (current.size < LauncherSettings.MAX_ESSENTIAL_SLOTS) {
+                    current.add(packageName)
+                }
+            } else {
+                current.remove(packageName)
+            }
+            prefs[Keys.ESSENTIAL_PACKAGES] = current
+            prefs[Keys.ESSENTIALS_SEEDED] = true
+        }
+    }
+
+    suspend fun toggleEssentialPackage(packageName: String) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.ESSENTIAL_PACKAGES] ?: emptySet()).toMutableSet()
+            if (current.contains(packageName)) {
+                current.remove(packageName)
+            } else if (current.size < LauncherSettings.MAX_ESSENTIAL_SLOTS) {
+                current.add(packageName)
+            }
+            prefs[Keys.ESSENTIAL_PACKAGES] = current
+            prefs[Keys.ESSENTIALS_SEEDED] = true
+        }
+    }
+
+    suspend fun toggleRestrictedPackage(packageName: String) {
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.RESTRICTED_PACKAGES] ?: emptySet()).toMutableSet()
+            if (current.contains(packageName)) {
+                current.remove(packageName)
+            } else {
+                current.add(packageName)
+            }
+            prefs[Keys.RESTRICTED_PACKAGES] = current
+        }
+    }
+
+    suspend fun setPauseCodeEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PAUSE_CODE_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setPauseCodeLength(length: Int) {
+        if (length !in LauncherSettings.VALID_CODE_LENGTHS) return
+        context.dataStore.edit { prefs ->
+            prefs[Keys.PAUSE_CODE_LENGTH] = length
+            val currentCode = prefs[Keys.PAUSE_CODE] ?: LauncherSettings.DEFAULT_PAUSE_CODE
+            prefs[Keys.PAUSE_CODE] = normalizeCode(currentCode, length)
+        }
+    }
+
+    suspend fun setPauseCode(code: String) {
+        val digitsOnly = code.filter { it.isDigit() }
+        if (digitsOnly.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val length = prefs[Keys.PAUSE_CODE_LENGTH] ?: 4
+            prefs[Keys.PAUSE_CODE] = normalizeCode(digitsOnly, length)
+        }
+    }
+
+    private fun normalizeCode(code: String, targetLength: Int): String {
+        val digits = code.filter { it.isDigit() }.ifEmpty { LauncherSettings.DEFAULT_PAUSE_CODE }
+        return when {
+            digits.length == targetLength -> digits
+            digits.length > targetLength -> digits.take(targetLength)
+            else -> buildString {
+                while (length < targetLength) {
+                    append(digits)
+                }
+            }.take(targetLength)
+        }
+    }
+}

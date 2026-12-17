@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="watch_face_name">DumbKaiju</string>
+    <string name="theme_config_name">Kaiju Theme</string>
+    <string name="theme_showa_name">Showa CRT</string>
+    <string name="theme_heisei_name">Heisei Shin</string>
+    <string name="theme_pixel8bit_name">8-bit LCD</string>
+    <string name="complication_slot_1">DumbKaiju Status</string>
+    <string name="complication_slot_2">Telemetry Slot 2</string>
+</resources>

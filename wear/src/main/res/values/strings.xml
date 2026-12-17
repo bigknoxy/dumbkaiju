@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DumbKaiju</string>
+    <string name="complication_label">Kaiju Status</string>
+    <string name="complication_description">Synced DumbKaiju pager mode and daily screen time</string>
+    <string name="pager_mode_on">PGR:ON</string>
+    <string name="pager_mode_off">ACT</string>
+    <string name="toggle_pager_label">TOGGLE PAGER</string>
+    <string name="sync_status_linked">PHONE LINKED</string>
+    <string name="sync_status_offline">NO PHONE LINK</string>
+</resources>

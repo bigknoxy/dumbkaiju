@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WatchFace width="450" height="450" clipShape="CIRCLE">
+    <Metadata key="CLOCK_TYPE" value="DIGITAL" />
+    <Metadata key="PREVIEW_TIME" value="10:08:32" />
+
+    <UserConfigurations>
+        <ColorConfiguration
+            id="theme_color"
+            displayName="theme_config_name"
+            defaultValue="showa">
+            <!-- Theme A: Showa / Classic CRT Tactical (Green, Amber, Black) -->
+            <ColorOption
+                id="showa"
+                displayName="theme_showa_name"
+                colors="#33FF33 #FFB000 #000000" />
+            <!-- Theme B: Heisei / Shin Godzilla Terminal (White, Red, Black) -->
+            <ColorOption
+                id="heisei"
+                displayName="theme_heisei_name"
+                colors="#FFFFFF #E60012 #0A0A0A" />
+            <!-- Theme C: Pixel-Art / 8-bit Monster LCD (Light LCD, Mid LCD, Dark LCD) -->
+            <ColorOption
+                id="pixel8bit"
+                displayName="theme_pixel8bit_name"
+                colors="#9BBC0F #8BAC0F #0F380F" />
+        </ColorConfiguration>
+    </UserConfigurations>
+
+    <Scene backgroundColor="[CONFIGURATION.theme_color.2]">
+        <!-- Subtle outer tactical ring (hidden in Ambient Mode to prevent burn-in) -->
+        <PartDraw x="8" y="8" width="434" height="434">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Ellipse x="0" y="0" width="434" height="434">
+                <Stroke color="[CONFIGURATION.theme_color.0]" thickness="2" />
+            </Ellipse>
+        </PartDraw>
+
+        <!-- Header telemetry tag (hidden in Ambient Mode) -->
+        <PartText x="95" y="42" width="260" height="28">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Text align="CENTER" ellipsis="FALSE">
+                <Font family="SYNC_TO_DEVICE" size="18" weight="BOLD" color="[CONFIGURATION.theme_color.1]">
+                    <Template>[MONARCH-WF]</Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- Date line -->
+        <PartText x="75" y="82" width="300" height="32">
+            <Variant mode="AMBIENT" target="alpha" value="140" />
+            <Text align="CENTER" ellipsis="FALSE">
+                <Font family="SYNC_TO_DEVICE" size="22" weight="NORMAL" color="[CONFIGURATION.theme_color.0]">
+                    <Template>%s %s %s
+                        <Parameter expression="[DAY_OF_WEEK_S]" />
+                        <Parameter expression="[MONTH_S]" />
+                        <Parameter expression="[DAY]" />
+                    </Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- Digital Monospace Clock (24h/12h aware) -->
+        <DigitalClock x="35" y="130" width="380" height="110">
+            <Variant mode="AMBIENT" target="alpha" value="160" />
+            <TimeText format="HH:mm" hourFormat="SYNC_TO_DEVICE" x="0" y="0" width="380" height="110" align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="84" weight="BOLD" color="[CONFIGURATION.theme_color.0]" />
+            </TimeText>
+        </DigitalClock>
+
+        <!-- Battery percentage with retro terminal brackets -->
+        <PartText x="105" y="246" width="240" height="30">
+            <Variant mode="AMBIENT" target="alpha" value="130" />
+            <Text align="CENTER" ellipsis="FALSE">
+                <Font family="SYNC_TO_DEVICE" size="20" weight="NORMAL" color="[CONFIGURATION.theme_color.1]">
+                    <Template>[BAT %d%%]
+                        <Parameter expression="[BATTERY_PERCENT]" />
+                    </Template>
+                </Font>
+            </Text>
+        </PartText>
+
+        <!-- Complication Slot 1: DumbKaiju Status (SHORT_TEXT) -->
+        <ComplicationSlot
+            x="45"
+            y="292"
+            width="170"
+            height="72"
+            slotId="1"
+            supportedTypes="SHORT_TEXT"
+            displayName="complication_slot_1"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="170" height="72" />
+            <DefaultProviderPolicy
+                defaultSystemProvider="WATCH_BATTERY"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="170" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Rectangle x="1" y="1" width="168" height="70">
+                        <Stroke color="[CONFIGURATION.theme_color.0]" thickness="2" />
+                    </Rectangle>
+                </PartDraw>
+                <PartText x="8" y="10" width="154" height="24">
+                    <Variant mode="AMBIENT" target="alpha" value="120" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="16" weight="NORMAL" color="[CONFIGURATION.theme_color.1]">
+                            <Template>%s
+                                <Parameter expression="[COMPLICATION.TITLE]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="8" y="34" width="154" height="30">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="[CONFIGURATION.theme_color.0]">
+                            <Template>%s
+                                <Parameter expression="[COMPLICATION.TEXT]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+
+        <!-- Complication Slot 2: User Configurable (SHORT_TEXT / RANGED_VALUE) -->
+        <ComplicationSlot
+            x="235"
+            y="292"
+            width="170"
+            height="72"
+            slotId="2"
+            supportedTypes="SHORT_TEXT RANGED_VALUE"
+            displayName="complication_slot_2"
+            isCustomizable="TRUE">
+            <BoundingBox x="0" y="0" width="170" height="72" />
+            <DefaultProviderPolicy
+                defaultSystemProvider="STEP_COUNT"
+                defaultSystemProviderType="SHORT_TEXT" />
+            <Complication type="SHORT_TEXT">
+                <PartDraw x="0" y="0" width="170" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Rectangle x="1" y="1" width="168" height="70">
+                        <Stroke color="[CONFIGURATION.theme_color.0]" thickness="2" />
+                    </Rectangle>
+                </PartDraw>
+                <PartText x="8" y="10" width="154" height="24">
+                    <Variant mode="AMBIENT" target="alpha" value="120" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="16" weight="NORMAL" color="[CONFIGURATION.theme_color.1]">
+                            <Template>%s
+                                <Parameter expression="[COMPLICATION.TITLE]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+                <PartText x="8" y="34" width="154" height="30">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="[CONFIGURATION.theme_color.0]">
+                            <Template>%s
+                                <Parameter expression="[COMPLICATION.TEXT]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+            <Complication type="RANGED_VALUE">
+                <PartDraw x="0" y="0" width="170" height="72">
+                    <Variant mode="AMBIENT" target="alpha" value="0" />
+                    <Rectangle x="1" y="1" width="168" height="70">
+                        <Stroke color="[CONFIGURATION.theme_color.0]" thickness="2" />
+                    </Rectangle>
+                </PartDraw>
+                <PartText x="8" y="18" width="154" height="34">
+                    <Variant mode="AMBIENT" target="alpha" value="150" />
+                    <Text align="CENTER" ellipsis="TRUE">
+                        <Font family="SYNC_TO_DEVICE" size="20" weight="BOLD" color="[CONFIGURATION.theme_color.0]">
+                            <Template>%s
+                                <Parameter expression="[COMPLICATION.TEXT]" />
+                            </Template>
+                        </Font>
+                    </Text>
+                </PartText>
+            </Complication>
+        </ComplicationSlot>
+    </Scene>
+</WatchFace>

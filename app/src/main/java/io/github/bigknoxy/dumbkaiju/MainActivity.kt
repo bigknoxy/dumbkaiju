@@ -1,0 +1,201 @@
+package io.github.bigknoxy.dumbkaiju
+
+import android.app.Activity
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.bigknoxy.dumbkaiju.ui.LauncherScreen
+import io.github.bigknoxy.dumbkaiju.ui.LauncherViewModel
+import io.github.bigknoxy.dumbkaiju.ui.components.PauseCodeDialog
+import io.github.bigknoxy.dumbkaiju.ui.screens.AppDrawerScreen
+import io.github.bigknoxy.dumbkaiju.ui.screens.HomeScreen
+import io.github.bigknoxy.dumbkaiju.ui.screens.InsightsScreen
+import io.github.bigknoxy.dumbkaiju.ui.screens.SettingsScreen
+import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuTheme
+import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
+import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
+import io.github.bigknoxy.dumbkaiju.ui.theme.crtScanlines
+import io.github.bigknoxy.dumbkaiju.ui.theme.heiseiGridOverlay
+
+class MainActivity : ComponentActivity() {
+
+    private var activeViewModel: LauncherViewModel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            val viewModel: LauncherViewModel = viewModel()
+            activeViewModel = viewModel
+
+            DumbKaijuApp(
+                viewModel = viewModel,
+                activityLifecycle = lifecycle,
+                onOpenUsageAccessSettings = {
+                    runCatching {
+                        startActivity(viewModel.usageStatsHelper.createUsageAccessSettingsIntent())
+                    }
+                },
+                onOpenDndPolicySettings = {
+                    runCatching {
+                        startActivity(viewModel.pagerModeController.createNotificationPolicySettingsIntent())
+                    }
+                }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            activeViewModel?.dismissRestrictedAppDialog()
+            activeViewModel?.navigateTo(LauncherScreen.HOME)
+        }
+    }
+}
+
+@Composable
+private fun DumbKaijuApp(
+    viewModel: LauncherViewModel,
+    activityLifecycle: Lifecycle,
+    onOpenUsageAccessSettings: () -> Unit,
+    onOpenDndPolicySettings: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    val settings = uiState.settings
+
+    DisposableEffect(activityLifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshAll()
+            }
+        }
+        activityLifecycle.addObserver(observer)
+        onDispose {
+            activityLifecycle.removeObserver(observer)
+        }
+    }
+
+    BackHandler(enabled = uiState.currentScreen != LauncherScreen.HOME) {
+        viewModel.navigateTo(LauncherScreen.HOME)
+    }
+
+    KaijuTheme(
+        mode = settings.themeMode,
+        scanlinesEnabled = settings.scanlinesEnabled
+    ) {
+        val palette = LocalKaijuPalette.current
+        val view = LocalView.current
+
+        if (!view.isInEditMode) {
+            SideEffect {
+                val window = (view.context as? Activity)?.window ?: return@SideEffect
+                @Suppress("DEPRECATION")
+                window.statusBarColor = palette.background.toArgb()
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = palette.background.toArgb()
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = palette.isLightBackground
+                controller.isAppearanceLightNavigationBars = palette.isLightBackground
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.background)
+                .heiseiGridOverlay(
+                    enabled = settings.themeMode == KaijuThemeMode.HEISEI_SHIN,
+                    gridColor = palette.gridLine
+                )
+                .crtScanlines(
+                    enabled = settings.themeMode == KaijuThemeMode.SHOWA_CRT &&
+                        settings.scanlinesEnabled
+                )
+                .systemBarsPadding()
+        ) {
+            when (uiState.currentScreen) {
+                LauncherScreen.HOME -> {
+                    HomeScreen(
+                        uiState = uiState,
+                        onAppClick = viewModel::onAppClicked,
+                        onUnpinEssential = viewModel::unpinEssential,
+                        onTogglePagerMode = viewModel::togglePagerMode,
+                        onOpenDrawer = { viewModel.navigateTo(LauncherScreen.DRAWER) },
+                        onOpenInsights = { viewModel.navigateTo(LauncherScreen.INSIGHTS) },
+                        onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },
+                        onMediaPrevious = viewModel::dispatchMediaPrevious,
+                        onMediaPlayPause = viewModel::dispatchMediaPlayPause,
+                        onMediaNext = viewModel::dispatchMediaNext,
+                        onDismissStatus = viewModel::clearStatusMessage
+                    )
+                }
+
+                LauncherScreen.DRAWER -> {
+                    AppDrawerScreen(
+                        uiState = uiState,
+                        onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
+                        onAppClick = viewModel::onAppClicked,
+                        onToggleEssential = viewModel::toggleEssential,
+                        onToggleRestricted = viewModel::toggleRestricted
+                    )
+                }
+
+                LauncherScreen.INSIGHTS -> {
+                    InsightsScreen(
+                        usageReport = uiState.usageReport,
+                        onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
+                        onGrantUsageAccess = onOpenUsageAccessSettings,
+                        onRefreshUsage = viewModel::refreshUsageStats
+                    )
+                }
+
+                LauncherScreen.SETTINGS -> {
+                    SettingsScreen(
+                        uiState = uiState,
+                        onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
+                        onSelectTheme = viewModel::setThemeMode,
+                        onToggleScanlines = viewModel::setScanlinesEnabled,
+                        onOpenDndPolicySettings = onOpenDndPolicySettings,
+                        onTogglePauseCodeEnabled = viewModel::setPauseCodeEnabled,
+                        onSelectPauseCodeLength = viewModel::setPauseCodeLength,
+                        onSavePauseCode = viewModel::setPauseCode,
+                        onToggleEssential = viewModel::toggleEssential,
+                        onToggleRestricted = viewModel::toggleRestricted
+                    )
+                }
+            }
+
+            uiState.pendingRestrictedApp?.let { targetApp ->
+                PauseCodeDialog(
+                    targetApp = targetApp,
+                    expectedLength = settings.pauseCodeLength,
+                    expectedCode = settings.pauseCode,
+                    onAuthorized = viewModel::confirmRestrictedAppLaunch,
+                    onDismiss = viewModel::dismissRestrictedAppDialog
+                )
+            }
+        }
+    }
+}

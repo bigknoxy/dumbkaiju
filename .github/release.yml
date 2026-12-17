@@ -1,0 +1,27 @@
+changelog:
+  categories:
+    - title: "🚀 Features"
+      labels:
+        - feat
+        - feature
+        - enhancement
+    - title: "⌚ Watch Face & Wear OS"
+      labels:
+        - watchface
+        - wear
+    - title: "🐛 Bug Fixes"
+      labels:
+        - bug
+        - fix
+    - title: "📖 Docs & Landing Page"
+      labels:
+        - docs
+        - documentation
+    - title: "🔧 Maintenance"
+      labels:
+        - chore
+        - ci
+        - dependencies
+    - title: "Other Changes"
+      labels:
+        - "*"

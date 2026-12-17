@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="showa" data-scanlines="on">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DumbKaiju // Minimalist Kaiju Dumb Phone Launcher &amp; Pixel Watch 3 Suite</title>
+  <meta name="description" content="Minimalist Kaiju-themed Android dumb phone launcher, declarative Wear OS Watch Face Format v2 watchface, and Wear companion suite." />
+  <meta name="theme-color" content="#000000" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=VT323&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Optional CRT Scanline & Heisei Grid Overlays -->
+  <div class="crt-scanlines" aria-hidden="true"></div>
+  <div class="heisei-grid" aria-hidden="true"></div>
+
+  <!-- Top Navigation & Interactive 3-Theme Switcher -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand" aria-label="DumbKaiju Home">
+        <span class="brand-badge" id="nav-header-badge">[MONARCH-TERM v1.0]</span>
+        <span class="brand-name">DUMB_KAIJU</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#architecture">MODULES</a>
+        <a href="#install">INSTALL</a>
+        <a href="#docs">DOCS</a>
+        <a href="https://github.com/bigknoxy/dumbkaiju" target="_blank" rel="noopener noreferrer">GITHUB</a>
+      </nav>
+
+      <div class="theme-controls" role="group" aria-label="Kaiju Theme Switcher">
+        <div class="theme-buttons">
+          <button type="button" class="theme-btn active" data-theme-target="showa" aria-pressed="true" title="Showa CRT (#33FF33 / #FFB000)">
+            SHOWA CRT
+          </button>
+          <button type="button" class="theme-btn" data-theme-target="heisei" aria-pressed="false" title="Heisei Shin (#FFFFFF / #E60012)">
+            HEISEI SHIN
+          </button>
+          <button type="button" class="theme-btn" data-theme-target="pixel8bit" aria-pressed="false" title="8-bit Pixel LCD (DMG Palette)">
+            8-BIT LCD
+          </button>
+        </div>
+        <button type="button" class="scanline-toggle" id="scanline-toggle" aria-pressed="true" title="Toggle CRT scanline overlay">
+          SCAN: ON
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- SECTION 1: HERO & LIVE INTERACTIVE DUAL PREVIEW -->
+    <section class="hero section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="terminal-window">
+            <div class="terminal-bar">
+              <span id="hero-status-label">CRT PHOSPHOR // ONLINE</span>
+              <span class="terminal-tag">SDK 35 // WFF v2</span>
+            </div>
+            <div class="terminal-body">
+              <p class="prompt-line">&gt; INIT KAIJU_COUNTERMEASURE_SUITE --TARGET=PHONE+WATCH</p>
+              <h1 class="hero-title">DUMB<span class="accent-text">KAIJU</span></h1>
+              <p class="hero-tagline">
+                Minimalist Kaiju Dumb Phone Launcher &amp; Pixel Watch 3 Suite
+              </p>
+              <p class="hero-desc">
+                Reclaim your attention without buying new hardware. DumbKaiju pairs a distraction-free Android home launcher with a zero-code declarative Watch Face Format v2 watchface and real-time Wear OS companion sync.
+              </p>
+
+              <div class="hero-metrics">
+                <div class="metric-chip">
+                  <span class="metric-label">PAGER MODE</span>
+                  <span class="metric-val">AUTO DND</span>
+                </div>
+                <div class="metric-chip">
+                  <span class="metric-label">PAUSE GATE</span>
+                  <span class="metric-val">FRICTION CODE</span>
+                </div>
+                <div class="metric-chip">
+                  <span class="metric-label">WATCH FACE</span>
+                  <span class="metric-val">WFF v2 XML</span>
+                </div>
+              </div>
+
+              <div class="hero-ctas">
+                <a class="btn btn-primary" href="https://github.com/bigknoxy/dumbkaiju/releases/latest" target="_blank" rel="noopener noreferrer">
+                  [DOWNLOAD LATEST RELEASE]
+                </a>
+                <a class="btn btn-secondary" href="#install">
+                  [INSTALL GUIDE]
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Interactive Dual Preview: Phone Launcher + Circular Pixel Watch 3 -->
+        <div class="hero-preview" aria-label="Interactive Phone and Watch Preview">
+          <div class="preview-header-strip">
+            <span>LIVE TELEMETRY PREVIEW</span>
+            <button type="button" class="mini-action-btn" id="preview-pager-btn">
+              TOGGLE PAGER MODE
+            </button>
+          </div>
+
+          <div class="devices-stage">
+            <!-- Retro Phone Launcher Card -->
+            <div class="phone-frame" aria-label="Phone Launcher Preview">
+              <div class="phone-speaker"></div>
+              <div class="phone-screen">
+                <div class="phone-panel">
+                  <div class="phone-row-between">
+                    <span class="phone-badge" id="phone-theme-badge">[MONARCH-TERM v1.0]</span>
+                    <span class="phone-bat">BAT: 88%</span>
+                  </div>
+                  <div class="phone-clock" id="phone-clock">10:08:32</div>
+                  <div class="phone-row-between phone-meta">
+                    <span id="phone-date">THU // 2026-12-17</span>
+                    <span class="phone-accent" id="phone-status-label">CRT PHOSPHOR // ONLINE</span>
+                  </div>
+                  <div class="phone-row-between phone-meta">
+                    <span id="phone-mode-label">MODE: SHOWA CRT</span>
+                    <span class="phone-muted">TODAY: 42m</span>
+                  </div>
+                </div>
+
+                <div class="phone-actions-grid">
+                  <button type="button" class="phone-btn is-active" id="phone-pager-btn">[PAGER: ON]</button>
+                  <span class="phone-btn">[INSIGHTS]</span>
+                  <span class="phone-btn phone-btn-accent">[APP DRAWER]</span>
+                  <span class="phone-btn">[SETTINGS]</span>
+                </div>
+
+                <div class="phone-panel phone-channels">
+                  <div class="phone-row-between phone-channels-hdr">
+                    <span>ESSENTIAL CHANNELS [5/8]</span>
+                    <span class="phone-muted">HOLD TO UNPIN</span>
+                  </div>
+                  <ul class="channel-list">
+                    <li><span>01. PHONE</span><span class="channel-tag">DIRECT</span></li>
+                    <li><span>02. MESSAGES</span><span class="channel-tag">DIRECT</span></li>
+                    <li><span>03. CAMERA</span><span class="channel-tag">DIRECT</span></li>
+                    <li><span>04. MAPS</span><span class="channel-tag">DIRECT</span></li>
+                    <li><span>05. SIGNAL</span><span class="channel-tag channel-gated">[GATE]</span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
+            <!-- Circular Pixel Watch 3 WFF v2 Mockup -->
+            <div class="watch-container" aria-label="Pixel Watch 3 Watch Face Preview">
+              <div class="watch-strap watch-strap-top"></div>
+              <div class="watch-crown"></div>
+              <div class="watch-bezel">
+                <div class="watch-face">
+                  <div class="watch-ring"></div>
+                  <div class="watch-header">[MONARCH-WF]</div>
+                  <div class="watch-date" id="watch-date">THU DEC 17</div>
+                  <div class="watch-time" id="watch-clock">10:08</div>
+                  <div class="watch-bat">[BAT 88%]</div>
+                  <div class="watch-complications">
+                    <div class="watch-comp-slot" id="watch-slot-1" title="DumbKaiju Complication Service">
+                      <span class="comp-title">KAIJU</span>
+                      <span class="comp-value" id="watch-pgr-text">PGR:ON 42m</span>
+                    </div>
+                    <div class="watch-comp-slot">
+                      <span class="comp-title">STEPS</span>
+                      <span class="comp-value">4,820</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="watch-strap watch-strap-bottom"></div>
+              <div class="watch-caption">PIXEL WATCH 3 // WFF v2</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: 3-MODULE ARCHITECTURE -->
+    <section id="architecture" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">// MONOREPO TOPOLOGY</span>
+          <h2>3-MODULE ARCHITECTURE</h2>
+          <p>Three focused Gradle modules built on Android SDK 35, Kotlin 2.0, Jetpack Compose, and declarative Watch Face Format v2.</p>
+        </div>
+
+        <div class="cards-grid cards-3">
+          <article class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">:app</span>
+              <span class="sdk-tag">minSdk 28 / targetSdk 35</span>
+            </div>
+            <h3>PHONE LAUNCHER</h3>
+            <p class="pkg-id">io.github.bigknoxy.dumbkaiju</p>
+            <p>
+              Minimalist Jetpack Compose home replacement with curated essential channels, intentional Pause-Code friction gates, UsageStats screen-time telemetry, and one-tap Pager Mode (Do Not Disturb).
+            </p>
+            <ul class="spec-list">
+              <li>3 live-switchable Kaiju palettes + CRT scanlines</li>
+              <li>DataStore preferences &amp; UsageStatsManager</li>
+              <li>Wearable DataClient &amp; MessageClient listener</li>
+            </ul>
+          </article>
+
+          <article class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">:watchface</span>
+              <span class="sdk-tag">minSdk 34 / WFF v2</span>
+            </div>
+            <h3>DECLARATIVE WATCHFACE</h3>
+            <p class="pkg-id">io.github.bigknoxy.dumbkaiju.watchface</p>
+            <p>
+              Pure XML Watch Face Format v2 package with <code>android:hasCode="false"</code>. Zero background battery drain, native Pixel Watch 3 circular layout, and low-bit AMOLED ambient burn-in protection.
+            </p>
+            <ul class="spec-list">
+              <li>450×450 circular <code>watchface.xml</code> validated by <code>xmllint</code></li>
+              <li><code>ColorConfiguration</code> for Showa, Heisei &amp; 8-bit LCD</li>
+              <li>2 customizable complication slots (<code>SHORT_TEXT</code> / <code>RANGED_VALUE</code>)</li>
+            </ul>
+          </article>
+
+          <article class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">:wear</span>
+              <span class="sdk-tag">minSdk 34 / Wear Compose</span>
+            </div>
+            <h3>WEAR COMPANION</h3>
+            <p class="pkg-id">io.github.bigknoxy.dumbkaiju</p>
+            <p>
+              Shares the phone <code>applicationId</code> for seamless Wearable Data Layer delivery. Hosts the live complication provider and lets you toggle phone Pager Mode directly from your wrist.
+            </p>
+            <ul class="spec-list">
+              <li><code>DumbKaijuComplicationService</code> (<code>PGR:ON 42m</code> / <code>ACT 42m</code>)</li>
+              <li><code>DumbKaijuWearableListenerService</code> on <code>/dumbkaiju/state</code></li>
+              <li>Remote DND toggle over <code>/dumbkaiju/toggle_pager</code></li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: EASY INSTALL GUIDE -->
+    <section id="install" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">// DEPLOYMENT PROTOCOL</span>
+          <h2>EASY INSTALL GUIDE</h2>
+          <p>Install pre-built APKs from GitHub Releases or push directly over Wi-Fi via Android Wireless Debugging.</p>
+        </div>
+
+        <div class="install-grid">
+          <!-- Option A: GitHub Releases -->
+          <div class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">OPTION A</span>
+              <span class="sdk-tag">PRE-BUILT APKS</span>
+            </div>
+            <h3>DOWNLOAD FROM GITHUB RELEASES</h3>
+            <p>
+              Every tagged release publishes ready-to-install APKs for all three modules. Download the artifacts directly to your machine or phone:
+            </p>
+            <ul class="spec-list">
+              <li><strong>Phone:</strong> install <code>app-debug.apk</code> (or release APK)</li>
+              <li><strong>Pixel Watch 3:</strong> install <code>watchface-debug.apk</code> &amp; <code>wear-debug.apk</code></li>
+              <li><strong>Watch Picker:</strong> long-press watch face &rarr; Add &rarr; select <strong>DumbKaiju</strong></li>
+            </ul>
+            <div class="card-cta">
+              <a class="btn btn-primary" href="https://github.com/bigknoxy/dumbkaiju/releases/latest" target="_blank" rel="noopener noreferrer">
+                [OPEN LATEST RELEASES]
+              </a>
+            </div>
+          </div>
+
+          <!-- Option B: Wireless Debugging ADB -->
+          <div class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">OPTION B</span>
+              <span class="sdk-tag">WIRELESS DEBUGGING</span>
+            </div>
+            <h3>PAIR, CONNECT &amp; SIDELOAD VIA ADB</h3>
+            <p>
+              Enable <strong>Developer options &rarr; Wireless debugging</strong> on both your Android phone and Pixel Watch 3 on the same Wi-Fi network.
+            </p>
+
+            <div class="code-block-wrap">
+              <div class="code-header">
+                <span>1. ONE-TIME PAIR (PAIRING PORT &amp; 6-DIGIT CODE)</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-pair">[COPY]</button>
+              </div>
+              <pre><code id="cmd-pair">adb pair &lt;PHONE_IP:PAIR_PORT&gt;
+adb pair &lt;WATCH_IP:PAIR_PORT&gt;</code></pre>
+            </div>
+
+            <div class="code-block-wrap">
+              <div class="code-header">
+                <span>2. CONNECT TO DEVICE PORTS</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-connect">[COPY]</button>
+              </div>
+              <pre><code id="cmd-connect">adb connect &lt;PHONE_IP:PORT&gt;
+adb connect &lt;WATCH_IP:PORT&gt;</code></pre>
+            </div>
+
+            <div class="code-block-wrap">
+              <div class="code-header">
+                <span>3. INSTALL APKS OVER WI-FI</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-install">[COPY]</button>
+              </div>
+              <pre><code id="cmd-install">adb -s &lt;PHONE_IP:PORT&gt; install -r app/build/outputs/apk/debug/app-debug.apk
+adb -s &lt;WATCH_IP:PORT&gt; install -r watchface/build/outputs/apk/debug/watchface-debug.apk
+adb -s &lt;WATCH_IP:PORT&gt; install -r wear/build/outputs/apk/debug/wear-debug.apk</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <!-- One-Time Android Permissions Checklist -->
+        <div class="kaiju-card permissions-card">
+          <div class="card-top">
+            <span class="module-pill">CHECKLIST</span>
+            <span class="sdk-tag">ONE-TIME PHONE SETUP</span>
+          </div>
+          <h3>REQUIRED ANDROID PERMISSIONS</h3>
+          <p>Grant these three permissions once after installing <code>:app</code> on your phone (interactive checklist saved in your browser):</p>
+
+          <div class="checklist" id="permissions-checklist">
+            <label class="check-item">
+              <input type="checkbox" data-perm-id="usage" />
+              <span class="check-box" aria-hidden="true"></span>
+              <span class="check-content">
+                <strong>Usage Access</strong>
+                <code>Settings &rarr; Apps &rarr; Special app access &rarr; Usage access &rarr; DumbKaiju</code>
+                <span class="check-desc">Enables daily screen-time tracking, insights, and synced watch complication metrics.</span>
+              </span>
+            </label>
+
+            <label class="check-item">
+              <input type="checkbox" data-perm-id="dnd" />
+              <span class="check-box" aria-hidden="true"></span>
+              <span class="check-content">
+                <strong>Do Not Disturb Access</strong>
+                <code>Settings &rarr; Apps &rarr; Special app access &rarr; Do Not Disturb access &rarr; DumbKaiju</code>
+                <span class="check-desc">Allows Pager Mode (from phone or Pixel Watch) to toggle interruption filters cleanly.</span>
+              </span>
+            </label>
+
+            <label class="check-item">
+              <input type="checkbox" data-perm-id="home" />
+              <span class="check-box" aria-hidden="true"></span>
+              <span class="check-content">
+                <strong>Default Home App</strong>
+                <code>Settings &rarr; Apps &rarr; Default apps &rarr; Home app &rarr; DumbKaiju</code>
+                <span class="check-desc">Activates DumbKaiju as your primary minimalist phone launcher.</span>
+              </span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: TECHNICAL DOCS -->
+    <section id="docs" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="section-kicker">// TECHNICAL REFERENCE</span>
+          <h2>DOCS &amp; PROTOCOLS</h2>
+          <p>Wearable Data Layer sync contract, headless Linux build scripts, and tag-triggered release automation.</p>
+        </div>
+
+        <div class="docs-grid">
+          <!-- Wearable Data Layer Contract -->
+          <article class="kaiju-card docs-wide">
+            <div class="card-top">
+              <span class="module-pill">DATA LAYER</span>
+              <span class="sdk-tag">PHONE &harr; WEAR OS</span>
+            </div>
+            <h3>WEARABLE DATA LAYER CONTRACT</h3>
+            <p>
+              Both <code>:app</code> and <code>:wear</code> share <code>applicationId = "io.github.bigknoxy.dumbkaiju"</code> so Google Play Services Wearable APIs route DataItems and Messages bidirectionally.
+            </p>
+
+            <div class="contract-table-wrap">
+              <table class="contract-table">
+                <thead>
+                  <tr>
+                    <th>PATH</th>
+                    <th>CLIENT</th>
+                    <th>DIRECTION</th>
+                    <th>PAYLOAD / KEYS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>/dumbkaiju/state</code></td>
+                    <td><code>DataClient</code> (Urgent DataMap)</td>
+                    <td><code>:app</code> &rarr; <code>:wear</code></td>
+                    <td>
+                      <code>pagerModeActive</code> (Boolean),
+                      <code>activeTheme</code> (<code>SHOWA_CRT</code> | <code>HEISEI_SHIN</code> | <code>PIXEL_8BIT</code>),
+                      <code>dailyScreenTimeMinutes</code> (Int),
+                      <code>timestamp</code> (Long)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td><code>/dumbkaiju/toggle_pager</code></td>
+                    <td><code>MessageClient</code></td>
+                    <td><code>:wear</code> &rarr; <code>:app</code></td>
+                    <td>
+                      1-byte flag (<code>0x01</code> / <code>0x00</code>) handled by <code>WearCommandListenerService</code>; flips Pager Mode, applies DND, and re-syncs <code>/dumbkaiju/state</code>.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- Headless Linux Build Commands -->
+          <article class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">HEADLESS BUILD</span>
+              <span class="sdk-tag">LINUX / CI</span>
+            </div>
+            <h3>HEADLESS LINUX BUILD &amp; DEPLOY</h3>
+            <p>
+              Bootstrap OpenJDK 21, <code>xmllint</code>, and Android SDK 35/34 on a headless Debian/Ubuntu host, validate <code>watchface.xml</code>, and assemble or push all three APKs:
+            </p>
+
+            <div class="code-block-wrap">
+              <div class="code-header">
+                <span>BOOTSTRAP HEADLESS SDK ENVIRONMENT</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-setup">[COPY]</button>
+              </div>
+              <pre><code id="cmd-setup">./scripts/setup-headless-env.sh</code></pre>
+            </div>
+
+            <div class="code-block-wrap">
+              <div class="code-header">
+                <span>VALIDATE XML, BUILD ALL APKS &amp; PUSH</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-build">[COPY]</button>
+              </div>
+              <pre><code id="cmd-build">./scripts/build-and-push.sh
+# Or build + deploy directly over Wireless Debugging:
+./scripts/build-and-push.sh --phone &lt;PHONE_IP:PORT&gt; --watch &lt;WATCH_IP:PORT&gt;</code></pre>
+            </div>
+          </article>
+
+          <!-- Versioning & Automated Releases -->
+          <article class="kaiju-card">
+            <div class="card-top">
+              <span class="module-pill">RELEASES</span>
+              <span class="sdk-tag">SEMVER TAGS</span>
+            </div>
+            <h3>VERSIONING &amp; AUTOMATED RELEASES</h3>
+            <p>
+              Modules track semantic versions in Gradle (<code>versionName</code> / <code>versionCode</code> across <code>app/</code>, <code>watchface/</code>, and <code>wear/</code>). Pushing a semantic version tag triggers the release pipeline and publishes APKs to GitHub Releases:
+            </p>
+
+            <div class="code-block-wrap">
+              <div class="code-header">
+                <span>TAG &amp; TRIGGER RELEASE BUILD</span>
+                <button type="button" class="copy-btn" data-copy-target="cmd-release">[COPY]</button>
+              </div>
+              <pre><code id="cmd-release">git tag v1.0.0 &amp;&amp; git push --tags</code></pre>
+            </div>
+
+            <ul class="spec-list">
+              <li>Validates <code>watchface/src/main/res/raw/watchface.xml</code> via <code>xmllint</code></li>
+              <li>Assembles <code>:app</code>, <code>:watchface</code>, and <code>:wear</code> APKs</li>
+              <li>Attaches built APKs to the GitHub Release for <code>v*</code> tags</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <span id="footer-badge">[MONARCH-TERM v1.0]</span>
+        <span> // DUMB_KAIJU SUITE</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/bigknoxy/dumbkaiju" target="_blank" rel="noopener noreferrer">SOURCE</a>
+        <a href="https://github.com/bigknoxy/dumbkaiju/releases/latest" target="_blank" rel="noopener noreferrer">RELEASES</a>
+        <a href="#top">BACK TO TOP</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

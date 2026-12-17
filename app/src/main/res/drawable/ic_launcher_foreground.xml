@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Pixelated Kaiju Dorsal Silhouette -->
+    <path
+        android:fillColor="#33FF33"
+        android:pathData="M7,6h2v2h-2zM10,5h3v2h-3zM14,6h2v2h-2zM6,8h11v2h-11zM5,10h13v3h-13zM7,13h9v3h-9zM7,16h3v2h-3zM13,16h3v2h-3z" />
+    <path
+        android:fillColor="#FFB000"
+        android:pathData="M14,9h2v2h-2z" />
+</vector>

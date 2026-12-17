@@ -1,0 +1,510 @@
+package io.github.bigknoxy.dumbkaiju.ui.screens
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
+import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuScreenHeader
+import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
+import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
+import io.github.bigknoxy.dumbkaiju.ui.theme.paletteForMode
+import java.util.Locale
+
+@Composable
+fun SettingsScreen(
+    uiState: LauncherUiState,
+    onNavigateHome: () -> Unit,
+    onSelectTheme: (KaijuThemeMode) -> Unit,
+    onToggleScanlines: (Boolean) -> Unit,
+    onOpenDndPolicySettings: () -> Unit,
+    onTogglePauseCodeEnabled: (Boolean) -> Unit,
+    onSelectPauseCodeLength: (Int) -> Unit,
+    onSavePauseCode: (String) -> Unit,
+    onToggleEssential: (String) -> Unit,
+    onToggleRestricted: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    val context = LocalContext.current
+    val settings = uiState.settings
+
+    var codeDraft by remember(settings.pauseCode, settings.pauseCodeLength) {
+        mutableStateOf(settings.pauseCode)
+    }
+    var codeError by remember { mutableStateOf<String?>(null) }
+    var showAppListsDialog by remember { mutableStateOf(false) }
+
+    var isDefaultHome by remember {
+        mutableStateOf(isHoldingHomeRole(context))
+    }
+
+    val homeRoleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        isDefaultHome = isHoldingHomeRole(context)
+    }
+
+    fun requestDefaultHomeApp() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = context.getSystemService(RoleManager::class.java)
+            if (roleManager != null &&
+                roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+                !roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+            ) {
+                homeRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
+                return
+            }
+        }
+        val fallback = Intent(Settings.ACTION_HOME_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(fallback) }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        KaijuScreenHeader(
+            title = "SYSTEM CONFIG // SETTINGS",
+            onBack = onNavigateHome
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Theme Switcher & Scanlines
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "DISPLAY THEME MATRIX",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+
+                    KaijuThemeMode.entries.forEach { mode ->
+                        val selected = settings.themeMode == mode
+                        val modePalette = paletteForMode(mode)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(if (selected) palette.surfaceElevated else palette.surface)
+                                .border(
+                                    width = palette.borderWidthDp.dp,
+                                    color = if (selected) palette.accent else palette.border
+                                )
+                                .clickable { onSelectTheme(mode) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    text = if (selected) "[*] ${modePalette.displayName}" else "[ ] ${modePalette.displayName}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = if (selected) palette.accent else palette.primary
+                                )
+                                Text(
+                                    text = modePalette.headerBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .background(modePalette.background)
+                                    .border(1.dp, modePalette.primary)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "Aa",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = modePalette.primary
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CRT SCANLINE OVERLAY",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.primary
+                            )
+                            Text(
+                                text = if (settings.themeMode == KaijuThemeMode.SHOWA_CRT) {
+                                    "ACTIVE IN SHOWA CRT MODE"
+                                } else {
+                                    "APPLIES WHEN SHOWA CRT IS SELECTED"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        KaijuButton(
+                            label = if (settings.scanlinesEnabled) "[ON]" else "[OFF]",
+                            onClick = { onToggleScanlines(!settings.scanlinesEnabled) },
+                            filled = settings.scanlinesEnabled,
+                            accent = settings.scanlinesEnabled
+                        )
+                    }
+                }
+            }
+
+            // 2. Pause Code Configuration
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "PAUSE CODE AUTHORIZATION",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent
+                        )
+                        KaijuButton(
+                            label = if (settings.pauseCodeEnabled) "[ENABLED]" else "[DISABLED]",
+                            onClick = { onTogglePauseCodeEnabled(!settings.pauseCodeEnabled) },
+                            filled = settings.pauseCodeEnabled,
+                            accent = settings.pauseCodeEnabled
+                        )
+                    }
+
+                    Text(
+                        text = "CODE LENGTH (DIGITS)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LauncherSettings.VALID_CODE_LENGTHS.forEach { length ->
+                            val selected = settings.pauseCodeLength == length
+                            KaijuButton(
+                                label = "$length DIGITS",
+                                onClick = {
+                                    codeError = null
+                                    onSelectPauseCodeLength(length)
+                                },
+                                filled = selected,
+                                accent = selected,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "CUSTOM PAUSE CODE (${settings.pauseCodeLength} DIGITS)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(palette.surfaceElevated)
+                                .border(width = palette.borderWidthDp.dp, color = palette.border)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            BasicTextField(
+                                value = codeDraft,
+                                onValueChange = { input ->
+                                    val digits = input.filter { it.isDigit() }
+                                        .take(settings.pauseCodeLength)
+                                    codeDraft = digits
+                                    codeError = null
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.primary),
+                                cursorBrush = SolidColor(palette.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        KaijuButton(
+                            label = "[APPLY]",
+                            onClick = {
+                                if (codeDraft.length != settings.pauseCodeLength) {
+                                    codeError = "MUST BE EXACTLY ${settings.pauseCodeLength} DIGITS"
+                                } else {
+                                    codeError = null
+                                    onSavePauseCode(codeDraft)
+                                }
+                            },
+                            accent = true
+                        )
+                    }
+
+                    if (codeError != null) {
+                        Text(
+                            text = codeError!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.danger
+                        )
+                    }
+                }
+            }
+
+            // 3. Manage Essential vs Restricted Apps
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "ESSENTIAL VS RESTRICTED APPS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "ESSENTIAL: ${settings.essentialPackages.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}  //  RESTRICTED: ${settings.restrictedPackages.size}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.primary
+                    )
+                    KaijuButton(
+                        label = "[MANAGE APP LISTS]",
+                        onClick = { showAppListsDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // 4. DND Policy Access for Pager Mode
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "PAGER MODE // DO NOT DISTURB POLICY",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = if (uiState.hasNotificationPolicyAccess) {
+                            "POLICY ACCESS: GRANTED"
+                        } else {
+                            "POLICY ACCESS: REQUIRED FOR PRIORITY DND"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (uiState.hasNotificationPolicyAccess) palette.primary else palette.danger
+                    )
+                    KaijuButton(
+                        label = "[DND ACCESS SETTINGS]",
+                        onClick = onOpenDndPolicySettings,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // 5. Set as Default Home App
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "DEFAULT HOME LAUNCHER",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        Text(
+                            text = if (isDefaultHome) {
+                                "STATUS: ACTIVE DEFAULT HOME"
+                            } else {
+                                "STATUS: NOT DEFAULT HOME"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.primary
+                        )
+                    }
+                    KaijuButton(
+                        label = "[SET AS DEFAULT HOME APP]",
+                        onClick = { requestDefaultHomeApp() },
+                        filled = !isDefaultHome,
+                        accent = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+    }
+
+    if (showAppListsDialog) {
+        ManageAppListsDialog(
+            uiState = uiState,
+            onToggleEssential = onToggleEssential,
+            onToggleRestricted = onToggleRestricted,
+            onDismiss = { showAppListsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun ManageAppListsDialog(
+    uiState: LauncherUiState,
+    onToggleEssential: (String) -> Unit,
+    onToggleRestricted: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+    val essentialSet = uiState.settings.essentialPackages
+    val restrictedSet = uiState.settings.restrictedPackages
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .background(palette.background)
+                .border(width = (palette.borderWidthDp + 1f).dp, color = palette.accent)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "APP LISTS [${essentialSet.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS} ESS]",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.accent
+                )
+                KaijuButton(
+                    label = "[DONE]",
+                    onClick = onDismiss
+                )
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(420.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(
+                    items = uiState.installedApps,
+                    key = { it.packageName }
+                ) { app ->
+                    val isEss = app.packageName in essentialSet
+                    val isRst = app.packageName in restrictedSet
+                    val essDisabled = !isEss && essentialSet.size >= LauncherSettings.MAX_ESSENTIAL_SLOTS
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(palette.surface)
+                            .border(width = palette.borderWidthDp.dp, color = palette.border)
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = app.label.uppercase(Locale.US),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            KaijuButton(
+                                label = "ESS",
+                                onClick = { onToggleEssential(app.packageName) },
+                                filled = isEss,
+                                enabled = !essDisabled
+                            )
+                            KaijuButton(
+                                label = "RST",
+                                onClick = { onToggleRestricted(app.packageName) },
+                                filled = isRst,
+                                accent = isRst
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun isHoldingHomeRole(context: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val roleManager = context.getSystemService(RoleManager::class.java) ?: return false
+    return roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
+        roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+}
