@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
@@ -100,6 +104,18 @@ fun HomeScreen(
     val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
     val currentDate = remember(nowMillis) { Date(nowMillis) }
 
+    var isRoaring by remember { mutableStateOf(false) }
+    var roarTriggerCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(roarTriggerCount) {
+        if (roarTriggerCount > 0) {
+            isRoaring = false
+            delay(16L)
+            isRoaring = true
+            delay(1050L)
+            isRoaring = false
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -143,6 +159,14 @@ fun HomeScreen(
                     )
                     KaijuCrestEmblem(
                         themeMode = uiState.settings.themeMode,
+                        emblem = uiState.settings.kaijuEmblem,
+                        isRoaring = isRoaring,
+                        onClick = {
+                            roarTriggerCount++
+                            if (uiState.settings.roarSoundEnabled) {
+                                KaijuRoarSynthesizer.playRoar()
+                            }
+                        },
                         size = 56.dp
                     )
                 }
@@ -186,6 +210,29 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.muted
                     )
+                }
+
+                AnimatedVisibility(
+                    visible = isRoaring,
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(palette.accent)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "<<< TITAN ROAR DETECTED >>>",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.onPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

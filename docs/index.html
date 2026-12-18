@@ -101,14 +101,19 @@
         <div class="hero-preview" aria-label="Interactive Phone and Watch Preview">
           <div class="preview-header-strip">
             <span>LIVE TELEMETRY PREVIEW</span>
-            <button type="button" class="mini-action-btn" id="preview-pager-btn">
-              TOGGLE PAGER MODE
-            </button>
+            <div class="preview-header-actions">
+              <button type="button" class="mini-action-btn" id="preview-sfx-btn" aria-pressed="false" title="Toggle synthesized retro Kaiju roar audio">
+                SFX: OFF
+              </button>
+              <button type="button" class="mini-action-btn" id="preview-pager-btn">
+                TOGGLE PAGER MODE
+              </button>
+            </div>
           </div>
 
           <div class="devices-stage">
             <!-- Retro Phone Launcher Card -->
-            <div class="phone-frame" aria-label="Phone Launcher Preview">
+            <div class="phone-frame" id="phone-frame" aria-label="Phone Launcher Preview">
               <div class="phone-speaker"></div>
               <div class="phone-screen">
                 <div class="phone-panel">
@@ -116,7 +121,32 @@
                     <span class="phone-badge" id="phone-theme-badge">[MONARCH-TERM v1.0]</span>
                     <span class="phone-bat">BAT: 88%</span>
                   </div>
-                  <div class="phone-clock" id="phone-clock">10:08:32</div>
+                  <div class="phone-clock-row">
+                    <div class="phone-clock" id="phone-clock">10:08:32</div>
+                    <button
+                      type="button"
+                      class="kaiju-emblem-btn"
+                      id="kaiju-emblem-btn"
+                      aria-label="Trigger Kaiju Guardian roar"
+                      title="Tap Kaiju Guardian emblem to roar"
+                    >
+                      <span class="emblem-shockwave" aria-hidden="true"></span>
+                      <svg
+                        id="kaiju-emblem-svg"
+                        class="kaiju-emblem-svg"
+                        viewBox="0 0 64 64"
+                        role="img"
+                        aria-labelledby="kaiju-emblem-title"
+                      >
+                        <title id="kaiju-emblem-title">TITAN-01 Atomic Saurian Emblem</title>
+                        <circle class="kaiju-svg-ring" cx="32" cy="32" r="29" fill="none" stroke="currentColor" stroke-width="1.8" />
+                        <path class="kaiju-svg-accent" d="M22 18 L12 9 L28 14 Z M18 30 L7 23 L22 25 Z M16 42 L6 38 L20 36 Z" />
+                        <path class="kaiju-svg-primary" d="M17 55 L20 30 L24 16 L34 12 L51 16 L55 23 L39 26 L51 31 L48 37 L35 35 L40 55 Z" />
+                        <rect class="kaiju-svg-cutout" x="35" y="17" width="6" height="4" />
+                        <rect class="kaiju-svg-accent" x="36.5" y="18" width="3.5" height="2" />
+                      </svg>
+                    </button>
+                  </div>
                   <div class="phone-row-between phone-meta">
                     <span id="phone-date">THU // 2026-12-17</span>
                     <span class="phone-accent" id="phone-status-label">CRT PHOSPHOR // ONLINE</span>
@@ -124,6 +154,9 @@
                   <div class="phone-row-between phone-meta">
                     <span id="phone-mode-label">MODE: SHOWA CRT</span>
                     <span class="phone-muted">TODAY: 42m</span>
+                  </div>
+                  <div class="phone-roar-status" id="phone-roar-status" aria-live="polite">
+                    GUARDIAN: TITAN-01 // ATOMIC SAURIAN
                   </div>
                 </div>
 
@@ -177,6 +210,17 @@
               <div class="watch-caption">PIXEL WATCH 3 // WFF v2</div>
             </div>
           </div>
+
+          <!-- v1.2.0 Interactive 8-Guardian Vector Emblem Selector -->
+          <div class="guardian-selector-panel" aria-label="Kaiju Guardian Emblem Selector">
+            <div class="guardian-selector-hdr">
+              <span>KAIJU GUARDIANS [v1.2.0]</span>
+              <span class="guardian-selector-hint" id="guardian-active-readout">TAP EMBLEM TO ROAR</span>
+            </div>
+            <div class="guardian-grid" id="guardian-selector-grid" role="group" aria-label="Select Kaiju Guardian Emblem">
+              <!-- Populated by app.js with TITAN-01..TITAN-08 vector buttons -->
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -199,10 +243,11 @@
             <h3>PHONE LAUNCHER</h3>
             <p class="pkg-id">io.github.bigknoxy.dumbkaiju</p>
             <p>
-              Minimalist Jetpack Compose home replacement with curated essential channels, intentional Pause-Code friction gates, UsageStats screen-time telemetry, and one-tap Pager Mode (Do Not Disturb).
+              Minimalist Jetpack Compose home replacement with curated essential channels, intentional Pause-Code friction gates, UsageStats screen-time telemetry, one-tap Pager Mode (Do Not Disturb), and customizable Kaiju Guardians.
             </p>
             <ul class="spec-list">
               <li>3 live-switchable Kaiju palettes + CRT scanlines</li>
+              <li>8 selectable vector Kaiju Guardians with tap-to-roar visual &amp; audio feedback</li>
               <li>DataStore preferences &amp; UsageStatsManager</li>
               <li>Wearable DataClient &amp; MessageClient listener</li>
             </ul>
@@ -335,6 +380,7 @@ adb -s &lt;WATCH_IP:PORT&gt; install -r wear/build/outputs/apk/debug/wear-debug.
                 <strong>Usage Access</strong>
                 <code>Settings &rarr; Apps &rarr; Special app access &rarr; Usage access &rarr; DumbKaiju</code>
                 <span class="check-desc">Enables daily screen-time tracking, insights, and synced watch complication metrics.</span>
+                <span class="check-note"><strong>Android 13/14/15 sideload note:</strong> If the toggle is restricted, open <code>App Info &rarr; &#8942; &rarr; Allow restricted settings</code> first.</span>
               </span>
             </label>
 

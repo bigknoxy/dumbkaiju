@@ -15,6 +15,7 @@ import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
 import io.github.bigknoxy.dumbkaiju.data.UsageStatsHelper
 import io.github.bigknoxy.dumbkaiju.data.WearSyncManager
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -221,6 +222,18 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setScanlinesEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setScanlinesEnabled(enabled)
+        }
+    }
+
+    fun setKaijuEmblem(emblem: KaijuEmblem) {
+        viewModelScope.launch {
+            preferences.setKaijuEmblem(emblem)
+        }
+    }
+
+    fun setRoarSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setRoarSoundEnabled(enabled)
         }
     }
 

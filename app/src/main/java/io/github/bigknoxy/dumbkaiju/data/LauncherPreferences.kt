@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -18,6 +19,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class LauncherSettings(
     val themeMode: KaijuThemeMode = KaijuThemeMode.SHOWA_CRT,
     val scanlinesEnabled: Boolean = true,
+    val kaijuEmblem: KaijuEmblem = KaijuEmblem.ALPHA_TITAN,
+    val roarSoundEnabled: Boolean = true,
     val pagerModeActive: Boolean = false,
     val essentialPackages: Set<String> = emptySet(),
     val restrictedPackages: Set<String> = emptySet(),
@@ -38,6 +41,8 @@ class LauncherPreferences(private val context: Context) {
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val SCANLINES_ENABLED = booleanPreferencesKey("scanlines_enabled")
+        val KAIJU_EMBLEM = stringPreferencesKey("kaiju_emblem")
+        val ROAR_SOUND_ENABLED = booleanPreferencesKey("roar_sound_enabled")
         val PAGER_MODE_ACTIVE = booleanPreferencesKey("pager_mode_active")
         val ESSENTIAL_PACKAGES = stringSetPreferencesKey("essential_packages")
         val RESTRICTED_PACKAGES = stringSetPreferencesKey("restricted_packages")
@@ -51,6 +56,9 @@ class LauncherPreferences(private val context: Context) {
         val rawTheme = prefs[Keys.THEME_MODE]
         val themeMode = KaijuThemeMode.entries.firstOrNull { it.name == rawTheme }
             ?: KaijuThemeMode.SHOWA_CRT
+        val rawEmblem = prefs[Keys.KAIJU_EMBLEM]
+        val kaijuEmblem = KaijuEmblem.entries.firstOrNull { it.name == rawEmblem }
+            ?: KaijuEmblem.ALPHA_TITAN
         val rawLength = prefs[Keys.PAUSE_CODE_LENGTH] ?: 4
         val codeLength = if (rawLength in LauncherSettings.VALID_CODE_LENGTHS) rawLength else 4
         val rawCode = prefs[Keys.PAUSE_CODE] ?: LauncherSettings.DEFAULT_PAUSE_CODE
@@ -58,6 +66,8 @@ class LauncherPreferences(private val context: Context) {
         LauncherSettings(
             themeMode = themeMode,
             scanlinesEnabled = prefs[Keys.SCANLINES_ENABLED] ?: true,
+            kaijuEmblem = kaijuEmblem,
+            roarSoundEnabled = prefs[Keys.ROAR_SOUND_ENABLED] ?: true,
             pagerModeActive = prefs[Keys.PAGER_MODE_ACTIVE] ?: false,
             essentialPackages = prefs[Keys.ESSENTIAL_PACKAGES] ?: emptySet(),
             restrictedPackages = prefs[Keys.RESTRICTED_PACKAGES] ?: emptySet(),
@@ -77,6 +87,18 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setScanlinesEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.SCANLINES_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setKaijuEmblem(emblem: KaijuEmblem) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.KAIJU_EMBLEM] = emblem.name
+        }
+    }
+
+    suspend fun setRoarSoundEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ROAR_SOUND_ENABLED] = enabled
         }
     }
 

@@ -511,6 +511,13 @@ html[data-theme="pixel8bit"] .hero-title {
   border-bottom: var(--border-width) solid var(--border-subtle);
 }
 
+.preview-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .mini-action-btn {
   appearance: none;
   background-color: var(--surface-elevated);
@@ -523,7 +530,8 @@ html[data-theme="pixel8bit"] .hero-title {
   cursor: pointer;
 }
 
-.mini-action-btn:hover {
+.mini-action-btn:hover,
+.mini-action-btn.is-active {
   background-color: var(--accent);
   color: var(--on-primary);
 }
@@ -587,17 +595,150 @@ html[data-theme="pixel8bit"] .hero-title {
   font-weight: 700;
 }
 
-.phone-clock {
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  line-height: 1.15;
+.phone-clock-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: 4px 0;
+  min-width: 0;
+}
+
+.phone-clock {
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.15;
+  margin: 0;
+  min-width: 0;
 }
 
 html[data-theme="pixel8bit"] .phone-clock {
   font-family: var(--font-pixel);
-  font-size: 2.5rem;
+  font-size: 2.3rem;
+}
+
+/* Interactive Kaiju Emblem beside Clock */
+.kaiju-emblem-btn {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 50px;
+  height: 50px;
+  padding: 4px;
+  flex-shrink: 0;
+  background-color: var(--bg);
+  border: var(--border-width) solid var(--border-subtle);
+  color: var(--primary);
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.12s ease, background-color 0.14s ease;
+}
+
+.kaiju-emblem-btn:hover,
+.kaiju-emblem-btn:focus-visible {
+  border-color: var(--accent);
+  background-color: var(--surface-elevated);
+  transform: scale(1.04);
+  outline: none;
+}
+
+.kaiju-emblem-btn:active {
+  transform: scale(0.95);
+}
+
+.kaiju-emblem-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+html[data-theme="pixel8bit"] .kaiju-emblem-svg {
+  shape-rendering: crispEdges;
+}
+
+.kaiju-svg-ring {
+  stroke: var(--primary);
+  stroke-opacity: 0.28;
+}
+
+.kaiju-svg-primary {
+  fill: var(--primary);
+}
+
+.kaiju-svg-accent {
+  fill: var(--accent);
+}
+
+.kaiju-svg-accent-stroke {
+  fill: none;
+  stroke: var(--accent);
+  stroke-linecap: square;
+}
+
+.kaiju-svg-cutout {
+  fill: var(--bg);
+}
+
+.emblem-shockwave {
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kaiju-emblem-btn.is-pulsing .emblem-shockwave {
+  animation: kaiju-shockwave 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.phone-frame.is-roaring {
+  animation: kaiju-shake 0.42s ease-in-out;
+  border-color: var(--accent);
+}
+
+@keyframes kaiju-shockwave {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes kaiju-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-3px, 1px, 0); }
+  30% { transform: translate3d(3px, -2px, 0); }
+  45% { transform: translate3d(-2px, 2px, 0); }
+  60% { transform: translate3d(2px, -1px, 0); }
+  75% { transform: translate3d(-1px, 1px, 0); }
+}
+
+.phone-roar-status {
+  margin-top: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg);
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.phone-roar-status.is-roaring {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-primary);
 }
 
 .phone-meta {
@@ -839,6 +980,96 @@ html[data-theme="pixel8bit"] .comp-title {
   font-weight: 700;
   color: var(--muted);
   letter-spacing: 0.08em;
+}
+
+/* 8-Guardian Vector Emblem Selector Strip */
+.guardian-selector-panel {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: var(--border-width) solid var(--border-subtle);
+  min-width: 0;
+}
+
+.guardian-selector-hdr {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.guardian-selector-hint {
+  color: var(--accent);
+}
+
+.guardian-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.guardian-btn {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 7px;
+  background-color: var(--bg);
+  border: var(--border-width) solid var(--border-subtle);
+  color: var(--primary);
+  font-family: var(--font-mono);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.guardian-btn:hover {
+  border-color: var(--accent);
+  background-color: var(--surface-elevated);
+}
+
+.guardian-btn.active {
+  border-color: var(--accent);
+  background-color: var(--surface-elevated);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.guardian-btn-thumb {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.guardian-btn-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.2;
+}
+
+.guardian-btn-code {
+  font-size: 0.62rem;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: 0.04em;
+}
+
+.guardian-btn-name {
+  font-size: 0.6rem;
+  color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Cards & Grids */
@@ -1088,6 +1319,17 @@ pre code {
   font-size: 0.78rem;
 }
 
+.check-note {
+  margin-top: 2px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--accent);
+  background-color: var(--surface-elevated);
+  color: var(--primary);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
 /* Contract Table */
 .contract-table-wrap,
 .table-wrap {
@@ -1274,11 +1516,16 @@ pre code {
   }
 
   .phone-clock {
-    font-size: clamp(1.6rem, 8vw, 2rem);
+    font-size: clamp(1.45rem, 6.5vw, 1.8rem);
   }
 
   html[data-theme="pixel8bit"] .phone-clock {
-    font-size: clamp(2rem, 10vw, 2.5rem);
+    font-size: clamp(1.8rem, 8.5vw, 2.3rem);
+  }
+
+  .kaiju-emblem-btn {
+    width: 46px;
+    height: 46px;
   }
 
   .phone-btn,
@@ -1367,6 +1614,10 @@ pre code {
   pre {
     padding: 10px 12px;
     font-size: 0.75rem;
+  }
+
+  .guardian-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1483,12 +1734,23 @@ pre,
   }
 
   .phone-clock {
-    font-size: 1.75rem;
+    font-size: clamp(1.32rem, 6.2vw, 1.65rem);
+  }
+
+  html[data-theme="pixel8bit"] .phone-clock {
+    font-size: clamp(1.68rem, 8vw, 2.1rem);
   }
 
   .theme-btn,
   .scanline-btn {
     font-size: 0.72rem;
     padding: 6px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-frame.is-roaring,
+  .kaiju-emblem-btn.is-pulsing .emblem-shockwave {
+    animation: none;
   }
 }
