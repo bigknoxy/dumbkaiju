@@ -58,7 +58,7 @@ val ShowaCrtPalette = KaijuPalette(
     border = Color(0xFF33FF33),
     gridLine = Color.Transparent,
     danger = Color(0xFFFF4D4D),
-    headerBadge = "[MONARCH-TERM v1.0]",
+    headerBadge = "[MONARCH-TERM]",
     statusLabel = "CRT PHOSPHOR // ONLINE",
     displayName = "SHOWA CRT",
     borderWidthDp = 1f,
@@ -105,6 +105,12 @@ fun paletteForMode(mode: KaijuThemeMode): KaijuPalette = when (mode) {
     KaijuThemeMode.SHOWA_CRT -> ShowaCrtPalette
     KaijuThemeMode.HEISEI_SHIN -> HeiseiShinPalette
     KaijuThemeMode.PIXEL_8BIT -> Pixel8BitPalette
+}
+
+fun versionedHeaderBadge(mode: KaijuThemeMode, version: String): String = when (mode) {
+    KaijuThemeMode.SHOWA_CRT -> "[MONARCH-TERM v$version]"
+    KaijuThemeMode.HEISEI_SHIN -> "THREAT // NOMINAL v$version"
+    KaijuThemeMode.PIXEL_8BIT -> "[DMG-01 // OS v$version]"
 }
 
 val LocalKaijuPalette = staticCompositionLocalOf { ShowaCrtPalette }

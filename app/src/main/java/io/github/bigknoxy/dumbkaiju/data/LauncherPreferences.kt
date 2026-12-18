@@ -17,6 +17,11 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dumbkaiju_prefs")
 
+enum class EssentialAppsViewMode {
+    LIST,
+    ICONS
+}
+
 data class LauncherSettings(
     val themeMode: KaijuThemeMode = KaijuThemeMode.SHOWA_CRT,
     val scanlinesEnabled: Boolean = true,
@@ -31,6 +36,9 @@ data class LauncherSettings(
     val essentialsSeeded: Boolean = false,
     val hideStatusBar: Boolean = false,
     val defaultMusicPackage: String = "",
+    val showWeatherCard: Boolean = true,
+    val showCalendarCard: Boolean = true,
+    val essentialAppsViewMode: EssentialAppsViewMode = EssentialAppsViewMode.LIST,
     val lastUpdateCheckMs: Long = 0L,
     val latestAvailableVersion: String = "",
     val latestApkUrl: String = ""
@@ -58,6 +66,9 @@ class LauncherPreferences(private val context: Context) {
         val ESSENTIALS_SEEDED = booleanPreferencesKey("essentials_seeded")
         val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
         val DEFAULT_MUSIC_PACKAGE = stringPreferencesKey("default_music_package")
+        val SHOW_WEATHER_CARD = booleanPreferencesKey("show_weather_card")
+        val SHOW_CALENDAR_CARD = booleanPreferencesKey("show_calendar_card")
+        val ESSENTIAL_APPS_VIEW_MODE = stringPreferencesKey("essential_apps_view_mode")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
         val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
@@ -73,6 +84,9 @@ class LauncherPreferences(private val context: Context) {
         val rawLength = prefs[Keys.PAUSE_CODE_LENGTH] ?: 4
         val codeLength = if (rawLength in LauncherSettings.VALID_CODE_LENGTHS) rawLength else 4
         val rawCode = prefs[Keys.PAUSE_CODE] ?: LauncherSettings.DEFAULT_PAUSE_CODE
+        val rawViewMode = prefs[Keys.ESSENTIAL_APPS_VIEW_MODE]
+        val essentialAppsViewMode = EssentialAppsViewMode.entries.firstOrNull { it.name == rawViewMode }
+            ?: EssentialAppsViewMode.LIST
 
         LauncherSettings(
             themeMode = themeMode,
@@ -88,6 +102,9 @@ class LauncherPreferences(private val context: Context) {
             essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false,
             hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,
             defaultMusicPackage = prefs[Keys.DEFAULT_MUSIC_PACKAGE] ?: "",
+            showWeatherCard = prefs[Keys.SHOW_WEATHER_CARD] ?: true,
+            showCalendarCard = prefs[Keys.SHOW_CALENDAR_CARD] ?: true,
+            essentialAppsViewMode = essentialAppsViewMode,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
             latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: ""
@@ -222,6 +239,24 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setDefaultMusicPackage(packageName: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DEFAULT_MUSIC_PACKAGE] = packageName
+        }
+    }
+
+    suspend fun setShowWeatherCard(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SHOW_WEATHER_CARD] = enabled
+        }
+    }
+
+    suspend fun setShowCalendarCard(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SHOW_CALENDAR_CARD] = enabled
+        }
+    }
+
+    suspend fun setEssentialAppsViewMode(mode: EssentialAppsViewMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ESSENTIAL_APPS_VIEW_MODE] = mode.name
         }
     }
 
