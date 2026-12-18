@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -29,7 +30,10 @@ data class LauncherSettings(
     val pauseCode: String = DEFAULT_PAUSE_CODE,
     val essentialsSeeded: Boolean = false,
     val hideStatusBar: Boolean = false,
-    val defaultMusicPackage: String = ""
+    val defaultMusicPackage: String = "",
+    val lastUpdateCheckMs: Long = 0L,
+    val latestAvailableVersion: String = "",
+    val latestApkUrl: String = ""
 ) {
     companion object {
         const val DEFAULT_PAUSE_CODE = "1954"
@@ -54,6 +58,9 @@ class LauncherPreferences(private val context: Context) {
         val ESSENTIALS_SEEDED = booleanPreferencesKey("essentials_seeded")
         val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
         val DEFAULT_MUSIC_PACKAGE = stringPreferencesKey("default_music_package")
+        val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
+        val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
+        val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
@@ -80,7 +87,10 @@ class LauncherPreferences(private val context: Context) {
             pauseCode = normalizeCode(rawCode, codeLength),
             essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false,
             hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,
-            defaultMusicPackage = prefs[Keys.DEFAULT_MUSIC_PACKAGE] ?: ""
+            defaultMusicPackage = prefs[Keys.DEFAULT_MUSIC_PACKAGE] ?: "",
+            lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
+            latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
+            latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: ""
         )
     }
 
@@ -212,6 +222,18 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setDefaultMusicPackage(packageName: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DEFAULT_MUSIC_PACKAGE] = packageName
+        }
+    }
+
+    suspend fun saveUpdateCheckResult(
+        checkedAtMs: Long,
+        availableVersion: String,
+        apkUrl: String
+    ) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_UPDATE_CHECK_MS] = checkedAtMs
+            prefs[Keys.LATEST_AVAILABLE_VERSION] = availableVersion
+            prefs[Keys.LATEST_APK_URL] = apkUrl
         }
     }
 

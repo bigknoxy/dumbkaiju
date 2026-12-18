@@ -73,10 +73,16 @@ fun HomeScreen(
     onMediaNext: () -> Unit,
     onOpenDefaultMusicApp: () -> Unit,
     onDismissStatus: () -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onInstallUpdate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        onCheckForUpdates()
+    }
 
     var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -317,6 +323,31 @@ fun HomeScreen(
                 onClick = onOpenSettings,
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        if (uiState.availableUpdate != null) {
+            val updateLabel = if (uiState.isDownloadingUpdate) {
+                "[DOWNLOADING ${uiState.downloadProgress ?: 0}%]"
+            } else {
+                "[UPDATE v${uiState.availableUpdate.version} READY — TAP TO INSTALL]"
+            }
+            KaijuPanel(
+                accentBorder = true,
+                backgroundColor = palette.surfaceElevated,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !uiState.isDownloadingUpdate, onClick = onInstallUpdate)
+            ) {
+                Text(
+                    text = updateLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         if (uiState.statusMessage != null) {

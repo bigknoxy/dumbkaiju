@@ -73,6 +73,8 @@ fun SettingsScreen(
     onSavePauseCode: (String) -> Unit,
     onToggleEssential: (String) -> Unit,
     onToggleRestricted: (String) -> Unit,
+    onCheckForUpdates: () -> Unit,
+    onDownloadAndInstallUpdate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -613,6 +615,74 @@ fun SettingsScreen(
                         accent = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+
+            // 6. System Update
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                val availableUpdate = uiState.availableUpdate
+                val updateStatus = when {
+                    uiState.isCheckingForUpdate -> "CHECKING..."
+                    uiState.isDownloadingUpdate -> "DOWNLOADING ${uiState.downloadProgress ?: 0}%"
+                    availableUpdate != null -> "v${availableUpdate.version} AVAILABLE"
+                    uiState.updateStatusText != null -> uiState.updateStatusText
+                    settings.lastUpdateCheckMs > 0L -> "UP TO DATE"
+                    else -> "UP TO DATE"
+                }
+                val isErrorStatus = updateStatus.startsWith("CHECK FAILED") ||
+                    updateStatus.startsWith("UPDATE FAILED")
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "SYSTEM UPDATE",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "CURRENT: v${uiState.installedVersion}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.primary
+                        )
+                        Text(
+                            text = updateStatus,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when {
+                                availableUpdate != null -> palette.accent
+                                isErrorStatus -> palette.danger
+                                else -> palette.muted
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    KaijuButton(
+                        label = if (uiState.isCheckingForUpdate) "[CHECKING...]" else "[CHECK FOR UPDATES]",
+                        onClick = onCheckForUpdates,
+                        enabled = !uiState.isCheckingForUpdate && !uiState.isDownloadingUpdate,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (availableUpdate != null) {
+                        KaijuButton(
+                            label = if (uiState.isDownloadingUpdate) {
+                                "[DOWNLOADING ${uiState.downloadProgress ?: 0}%]"
+                            } else {
+                                "[DOWNLOAD & INSTALL]"
+                            },
+                            onClick = onDownloadAndInstallUpdate,
+                            filled = true,
+                            accent = true,
+                            enabled = !uiState.isDownloadingUpdate,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 
