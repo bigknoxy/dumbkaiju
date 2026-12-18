@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -132,6 +134,13 @@ private fun DumbKaijuApp(
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = palette.isLightBackground
                 controller.isAppearanceLightNavigationBars = palette.isLightBackground
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                if (settings.hideStatusBar) {
+                    controller.hide(WindowInsetsCompat.Type.statusBars())
+                } else {
+                    controller.show(WindowInsetsCompat.Type.statusBars())
+                }
             }
         }
 
@@ -192,6 +201,7 @@ private fun DumbKaijuApp(
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
                         onSelectTheme = viewModel::setThemeMode,
                         onToggleScanlines = viewModel::setScanlinesEnabled,
+                        onToggleHideStatusBar = viewModel::setHideStatusBar,
                         onSelectEmblem = viewModel::setKaijuEmblem,
                         onToggleRoarSound = viewModel::setRoarSoundEnabled,
                         onOpenDndPolicySettings = onOpenDndPolicySettings,

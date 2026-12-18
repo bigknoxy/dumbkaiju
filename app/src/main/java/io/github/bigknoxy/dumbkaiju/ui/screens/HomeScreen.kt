@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -100,6 +103,32 @@ fun HomeScreen(
         }
     }
 
+    var networkLabel by remember { mutableStateOf(readNetworkLabel(context)) }
+    DisposableEffect(context) {
+        val connectivityManager =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                networkLabel = readNetworkLabel(context)
+            }
+
+            override fun onLost(network: Network) {
+                networkLabel = readNetworkLabel(context)
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                networkLabel = readNetworkLabel(context)
+            }
+        }
+        runCatching { connectivityManager?.registerDefaultNetworkCallback(callback) }
+        onDispose {
+            runCatching { connectivityManager?.unregisterNetworkCallback(callback) }
+        }
+    }
+
     val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
     val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
     val currentDate = remember(nowMillis) { Date(nowMillis) }
@@ -138,13 +167,28 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.accent,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
-                    Text(
-                        text = "BAT: ${batteryPercent.coerceIn(0, 100)}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (batteryPercent <= 15) palette.danger else palette.primary
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "NET: $networkLabel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (networkLabel == "OFFLINE") palette.muted else palette.primary,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = "BAT: ${batteryPercent.coerceIn(0, 100)}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (batteryPercent <= 15) palette.danger else palette.primary,
+                            maxLines = 1
+                        )
+                    }
                 }
 
                 Row(
@@ -450,3 +494,15 @@ private fun readBatteryPercent(context: Context): Int {
     val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
     return if (pct in 0..100) pct else 100
 }
+
+private fun readNetworkLabel(context: Context): String = runCatching {
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return@runCatching "OFFLINE"
+    val activeNetwork = cm.activeNetwork ?: return@runCatching "OFFLINE"
+    val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return@runCatching "OFFLINE"
+    when {
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELL"
+        else -> "OFFLINE"
+    }
+}.getOrDefault("OFFLINE")

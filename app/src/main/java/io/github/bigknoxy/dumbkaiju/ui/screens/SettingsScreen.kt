@@ -63,6 +63,7 @@ fun SettingsScreen(
     onNavigateHome: () -> Unit,
     onSelectTheme: (KaijuThemeMode) -> Unit,
     onToggleScanlines: (Boolean) -> Unit,
+    onToggleHideStatusBar: (Boolean) -> Unit,
     onSelectEmblem: (KaijuEmblem) -> Unit,
     onToggleRoarSound: (Boolean) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
@@ -223,6 +224,32 @@ fun SettingsScreen(
                             accent = settings.scanlinesEnabled
                         )
                     }
+                }
+            }
+
+            // System Status Bar Visibility
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "DISPLAY // SYSTEM STATUS BAR",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "SWIPE DOWN FROM TOP EDGE ANYTIME TO PEEK NOTIFICATIONS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                    KaijuButton(
+                        label = if (settings.hideStatusBar) "[HIDE TOP BAR: ON]" else "[HIDE TOP BAR: OFF]",
+                        onClick = { onToggleHideStatusBar(!settings.hideStatusBar) },
+                        filled = settings.hideStatusBar,
+                        accent = settings.hideStatusBar,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
 
