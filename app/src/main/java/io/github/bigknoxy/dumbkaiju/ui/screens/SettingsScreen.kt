@@ -28,7 +28,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,14 +43,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuCrestEmblem
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuScreenHeader
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.paletteForMode
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 @Composable
@@ -57,6 +63,8 @@ fun SettingsScreen(
     onNavigateHome: () -> Unit,
     onSelectTheme: (KaijuThemeMode) -> Unit,
     onToggleScanlines: (Boolean) -> Unit,
+    onSelectEmblem: (KaijuEmblem) -> Unit,
+    onToggleRoarSound: (Boolean) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
     onTogglePauseCodeEnabled: (Boolean) -> Unit,
     onSelectPauseCodeLength: (Int) -> Unit,
@@ -74,6 +82,18 @@ fun SettingsScreen(
     }
     var codeError by remember { mutableStateOf<String?>(null) }
     var showAppListsDialog by remember { mutableStateOf(false) }
+
+    var isPreviewRoaring by remember { mutableStateOf(false) }
+    var previewRoarCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(previewRoarCount) {
+        if (previewRoarCount > 0) {
+            isPreviewRoaring = false
+            delay(16L)
+            isPreviewRoaring = true
+            delay(950L)
+            isPreviewRoaring = false
+        }
+    }
 
     var isDefaultHome by remember {
         mutableStateOf(isHoldingHomeRole(context))
@@ -206,7 +226,126 @@ fun SettingsScreen(
                 }
             }
 
-            // 2. Pause Code Configuration
+            // 2. Guardian Emblem Selector (8 Tactical Kaiju Guardians)
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "GUARDIAN EMBLEM SELECTOR",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent
+                        )
+                        Text(
+                            text = settings.kaijuEmblem.code,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.primary
+                        )
+                    }
+
+                    Text(
+                        text = "ACTIVE: ${settings.kaijuEmblem.code} // ${settings.kaijuEmblem.displayName}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+
+                    val emblemRows = remember { KaijuEmblem.entries.chunked(2) }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        emblemRows.forEach { rowItems ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                rowItems.forEach { emblem ->
+                                    val selected = settings.kaijuEmblem == emblem
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .background(if (selected) palette.surfaceElevated else palette.surface)
+                                            .border(
+                                                width = if (selected) (palette.borderWidthDp + 1f).dp else palette.borderWidthDp.dp,
+                                                color = if (selected) palette.accent else palette.border
+                                            )
+                                            .clickable { onSelectEmblem(emblem) }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        KaijuCrestEmblem(
+                                            themeMode = settings.themeMode,
+                                            emblem = emblem,
+                                            isRoaring = selected && isPreviewRoaring,
+                                            size = 44.dp
+                                        )
+                                        Text(
+                                            text = if (selected) "[*] ${emblem.code}" else emblem.code,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) palette.accent else palette.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = emblem.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) palette.primary else palette.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Audio // Kaiju Roar Sound
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "AUDIO // KAIJU ROAR SOUND",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "SYNTHESIZED RETRO ROAR ON EMBLEM TAP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        KaijuButton(
+                            label = if (settings.roarSoundEnabled) "[SOUND: ON]" else "[SOUND: OFF]",
+                            onClick = { onToggleRoarSound(!settings.roarSoundEnabled) },
+                            filled = settings.roarSoundEnabled,
+                            accent = settings.roarSoundEnabled,
+                            modifier = Modifier.weight(1f)
+                        )
+                        KaijuButton(
+                            label = "[TEST ROAR]",
+                            onClick = {
+                                previewRoarCount++
+                                KaijuRoarSynthesizer.playRoar()
+                            },
+                            accent = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // 4. Pause Code Configuration
             KaijuPanel(
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(12.dp)

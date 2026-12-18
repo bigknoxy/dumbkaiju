@@ -192,6 +192,8 @@ private fun DumbKaijuApp(
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
                         onSelectTheme = viewModel::setThemeMode,
                         onToggleScanlines = viewModel::setScanlinesEnabled,
+                        onSelectEmblem = viewModel::setKaijuEmblem,
+                        onToggleRoarSound = viewModel::setRoarSoundEnabled,
                         onOpenDndPolicySettings = onOpenDndPolicySettings,
                         onTogglePauseCodeEnabled = viewModel::setPauseCodeEnabled,
                         onSelectPauseCodeLength = viewModel::setPauseCodeLength,
