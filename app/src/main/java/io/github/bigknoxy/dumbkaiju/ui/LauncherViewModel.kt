@@ -237,6 +237,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setHideStatusBar(hidden: Boolean) {
+        viewModelScope.launch {
+            preferences.setHideStatusBar(hidden)
+        }
+    }
+
     fun setPauseCodeEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setPauseCodeEnabled(enabled)

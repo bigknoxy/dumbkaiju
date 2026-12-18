@@ -27,7 +27,8 @@ data class LauncherSettings(
     val pauseCodeEnabled: Boolean = true,
     val pauseCodeLength: Int = 4,
     val pauseCode: String = DEFAULT_PAUSE_CODE,
-    val essentialsSeeded: Boolean = false
+    val essentialsSeeded: Boolean = false,
+    val hideStatusBar: Boolean = false
 ) {
     companion object {
         const val DEFAULT_PAUSE_CODE = "1954"
@@ -50,6 +51,7 @@ class LauncherPreferences(private val context: Context) {
         val PAUSE_CODE_LENGTH = intPreferencesKey("pause_code_length")
         val PAUSE_CODE = stringPreferencesKey("pause_code")
         val ESSENTIALS_SEEDED = booleanPreferencesKey("essentials_seeded")
+        val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
@@ -74,7 +76,8 @@ class LauncherPreferences(private val context: Context) {
             pauseCodeEnabled = prefs[Keys.PAUSE_CODE_ENABLED] ?: true,
             pauseCodeLength = codeLength,
             pauseCode = normalizeCode(rawCode, codeLength),
-            essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false
+            essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false,
+            hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false
         )
     }
 
@@ -194,6 +197,12 @@ class LauncherPreferences(private val context: Context) {
         context.dataStore.edit { prefs ->
             val length = prefs[Keys.PAUSE_CODE_LENGTH] ?: 4
             prefs[Keys.PAUSE_CODE] = normalizeCode(digitsOnly, length)
+        }
+    }
+
+    suspend fun setHideStatusBar(hidden: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.HIDE_STATUS_BAR] = hidden
         }
     }
 
