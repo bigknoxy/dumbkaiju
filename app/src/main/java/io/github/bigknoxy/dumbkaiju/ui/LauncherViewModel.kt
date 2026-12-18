@@ -11,14 +11,19 @@ import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.AppRepository
 import io.github.bigknoxy.dumbkaiju.data.AppUpdateInfo
 import io.github.bigknoxy.dumbkaiju.data.AppUpdater
+import io.github.bigknoxy.dumbkaiju.data.CalendarRepository
+import io.github.bigknoxy.dumbkaiju.data.CalendarUiState
 import io.github.bigknoxy.dumbkaiju.data.DailyUsageReport
 import io.github.bigknoxy.dumbkaiju.data.DownloadInstallResult
+import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
 import io.github.bigknoxy.dumbkaiju.data.UpdateCheckResult
 import io.github.bigknoxy.dumbkaiju.data.UsageStatsHelper
 import io.github.bigknoxy.dumbkaiju.data.WearSyncManager
+import io.github.bigknoxy.dumbkaiju.data.WeatherRepository
+import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,7 +61,9 @@ data class LauncherUiState(
     val isCheckingForUpdate: Boolean = false,
     val isDownloadingUpdate: Boolean = false,
     val downloadProgress: Int? = null,
-    val updateStatusText: String? = null
+    val updateStatusText: String? = null,
+    val weatherState: WeatherUiState = WeatherUiState.Loading,
+    val calendarState: CalendarUiState = CalendarUiState()
 ) {
     /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
     fun resolveDefaultMusicApp(): AppInfo? {
@@ -77,6 +84,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val usageStatsHelper = UsageStatsHelper(application)
     val pagerModeController = PagerModeController(application)
     private val wearSyncManager = WearSyncManager(application)
+    private val weatherRepository = WeatherRepository(application)
+    private val calendarRepository = CalendarRepository(application)
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val installedVersion = AppUpdater.getInstalledVersionName(application)
     private var lastSilentCheckAttemptMs = 0L
@@ -112,6 +121,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshAll() {
         refreshPermissionsAndMedia()
+        refreshTelemetry()
         viewModelScope.launch {
             val apps = appRepository.loadLaunchableApps()
             val detectedMusicApps = appRepository.detectMusicApps(apps)
@@ -146,6 +156,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 hasNotificationPolicyAccess = pagerModeController.isNotificationPolicyAccessGranted(),
                 isMusicActive = audioManager?.isMusicActive == true
             )
+        }
+    }
+
+    fun refreshTelemetry(forceWeather: Boolean = false) {
+        refreshWeather(forceRefresh = forceWeather)
+        refreshCalendar()
+    }
+
+    fun refreshWeather(forceRefresh: Boolean = false) {
+        viewModelScope.launch {
+            val result = weatherRepository.getWeather(forceRefresh = forceRefresh)
+            _uiState.update { it.copy(weatherState = result) }
+        }
+    }
+
+    fun refreshCalendar() {
+        viewModelScope.launch {
+            val result = calendarRepository.loadUpcomingEvents()
+            _uiState.update { it.copy(calendarState = result) }
         }
     }
 
@@ -276,6 +305,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDefaultMusicPackage(packageName: String) {
         viewModelScope.launch {
             preferences.setDefaultMusicPackage(packageName)
+        }
+    }
+
+    fun setShowWeatherCard(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setShowWeatherCard(enabled)
+            if (enabled) {
+                refreshWeather()
+            }
+        }
+    }
+
+    fun setShowCalendarCard(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setShowCalendarCard(enabled)
+            if (enabled) {
+                refreshCalendar()
+            }
+        }
+    }
+
+    fun setEssentialAppsViewMode(mode: EssentialAppsViewMode) {
+        viewModelScope.launch {
+            preferences.setEssentialAppsViewMode(mode)
         }
     }
 

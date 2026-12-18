@@ -174,7 +174,9 @@ private fun DumbKaijuApp(
                         onOpenDefaultMusicApp = viewModel::openDefaultMusicApp,
                         onDismissStatus = viewModel::clearStatusMessage,
                         onCheckForUpdates = viewModel::checkForUpdatesIfDue,
-                        onInstallUpdate = viewModel::downloadAndInstallUpdate
+                        onInstallUpdate = viewModel::downloadAndInstallUpdate,
+                        onRefreshWeather = { viewModel.refreshWeather(forceRefresh = true) },
+                        onRefreshCalendar = viewModel::refreshCalendar
                     )
                 }
 
@@ -207,6 +209,9 @@ private fun DumbKaijuApp(
                         onToggleHideStatusBar = viewModel::setHideStatusBar,
                         onSelectEmblem = viewModel::setKaijuEmblem,
                         onToggleRoarSound = viewModel::setRoarSoundEnabled,
+                        onToggleWeatherCard = viewModel::setShowWeatherCard,
+                        onToggleCalendarCard = viewModel::setShowCalendarCard,
+                        onSelectEssentialAppsViewMode = viewModel::setEssentialAppsViewMode,
                         onSelectDefaultMusicApp = viewModel::setDefaultMusicPackage,
                         onOpenDndPolicySettings = onOpenDndPolicySettings,
                         onTogglePauseCodeEnabled = viewModel::setPauseCodeEnabled,

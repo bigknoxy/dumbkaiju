@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
+import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
@@ -66,6 +67,9 @@ fun SettingsScreen(
     onToggleHideStatusBar: (Boolean) -> Unit,
     onSelectEmblem: (KaijuEmblem) -> Unit,
     onToggleRoarSound: (Boolean) -> Unit,
+    onToggleWeatherCard: (Boolean) -> Unit,
+    onToggleCalendarCard: (Boolean) -> Unit,
+    onSelectEssentialAppsViewMode: (EssentialAppsViewMode) -> Unit,
     onSelectDefaultMusicApp: (String) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
     onTogglePauseCodeEnabled: (Boolean) -> Unit,
@@ -253,6 +257,68 @@ fun SettingsScreen(
                         accent = settings.hideStatusBar,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+
+            // Telemetry Cards (Weather & Calendar)
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "HOME TELEMETRY CARDS",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "WEATHER TELEMETRY",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.primary
+                            )
+                            Text(
+                                text = "CURRENT CONDITIONS + 3-DAY FORECAST",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        KaijuButton(
+                            label = if (settings.showWeatherCard) "[ON]" else "[OFF]",
+                            onClick = { onToggleWeatherCard(!settings.showWeatherCard) },
+                            filled = settings.showWeatherCard,
+                            accent = settings.showWeatherCard
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "CALENDAR TELEMETRY",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.primary
+                            )
+                            Text(
+                                text = "NEXT EVENT + 7-DAY UPCOMING AGENDA",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        KaijuButton(
+                            label = if (settings.showCalendarCard) "[ON]" else "[OFF]",
+                            onClick = { onToggleCalendarCard(!settings.showCalendarCard) },
+                            filled = settings.showCalendarCard,
+                            accent = settings.showCalendarCard
+                        )
+                    }
                 }
             }
 
@@ -550,6 +616,32 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = palette.primary
                     )
+                    Text(
+                        text = "ESSENTIAL APPS VIEW",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val isList = settings.essentialAppsViewMode == EssentialAppsViewMode.LIST
+                        val isIcons = settings.essentialAppsViewMode == EssentialAppsViewMode.ICONS
+                        KaijuButton(
+                            label = if (isList) "[*] LIST" else "[LIST]",
+                            onClick = { onSelectEssentialAppsViewMode(EssentialAppsViewMode.LIST) },
+                            filled = isList,
+                            accent = isList,
+                            modifier = Modifier.weight(1f)
+                        )
+                        KaijuButton(
+                            label = if (isIcons) "[*] ICONS" else "[ICONS]",
+                            onClick = { onSelectEssentialAppsViewMode(EssentialAppsViewMode.ICONS) },
+                            filled = isIcons,
+                            accent = isIcons,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     KaijuButton(
                         label = "[MANAGE APP LISTS]",
                         onClick = { showAppListsDialog = true },
