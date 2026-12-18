@@ -9,10 +9,14 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.AppRepository
+import io.github.bigknoxy.dumbkaiju.data.AppUpdateInfo
+import io.github.bigknoxy.dumbkaiju.data.AppUpdater
 import io.github.bigknoxy.dumbkaiju.data.DailyUsageReport
+import io.github.bigknoxy.dumbkaiju.data.DownloadInstallResult
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
+import io.github.bigknoxy.dumbkaiju.data.UpdateCheckResult
 import io.github.bigknoxy.dumbkaiju.data.UsageStatsHelper
 import io.github.bigknoxy.dumbkaiju.data.WearSyncManager
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
@@ -20,6 +24,7 @@ import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -45,7 +50,13 @@ data class LauncherUiState(
     val hasNotificationPolicyAccess: Boolean = false,
     val isMusicActive: Boolean = false,
     val pendingRestrictedApp: AppInfo? = null,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val installedVersion: String = "0.0.0",
+    val availableUpdate: AppUpdateInfo? = null,
+    val isCheckingForUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val downloadProgress: Int? = null,
+    val updateStatusText: String? = null
 ) {
     /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
     fun resolveDefaultMusicApp(): AppInfo? {
@@ -67,8 +78,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val pagerModeController = PagerModeController(application)
     private val wearSyncManager = WearSyncManager(application)
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val installedVersion = AppUpdater.getInstalledVersionName(application)
+    private var lastSilentCheckAttemptMs = 0L
 
-    private val _uiState = MutableStateFlow(LauncherUiState())
+    private val _uiState = MutableStateFlow(LauncherUiState(installedVersion = installedVersion))
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     init {
@@ -81,9 +94,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             preferences.settingsFlow.collect { settings ->
                 _uiState.update { state ->
                     val essential = computeEssentialApps(state.installedApps, settings.essentialPackages)
+                    val persistedUpdate = resolvePersistedUpdate(settings, state.availableUpdate)
                     state.copy(
                         settings = settings,
-                        essentialApps = essential
+                        essentialApps = essential,
+                        availableUpdate = persistedUpdate
                     )
                 }
                 syncStateToWear(
@@ -301,6 +316,163 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusMessage = null) }
+    }
+
+    fun checkForUpdatesIfDue() {
+        val currentState = _uiState.value
+        if (currentState.isCheckingForUpdate || currentState.isDownloadingUpdate) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastSilentCheckAttemptMs < AppUpdater.CHECK_THROTTLE_MILLIS) return
+
+        viewModelScope.launch {
+            val persisted = preferences.settingsFlow.first()
+            if (now - persisted.lastUpdateCheckMs < AppUpdater.CHECK_THROTTLE_MILLIS) {
+                lastSilentCheckAttemptMs = persisted.lastUpdateCheckMs
+                return@launch
+            }
+            lastSilentCheckAttemptMs = now
+            performUpdateCheck(manual = false)
+        }
+    }
+
+    fun checkForUpdatesManual() {
+        if (_uiState.value.isCheckingForUpdate || _uiState.value.isDownloadingUpdate) return
+        viewModelScope.launch {
+            performUpdateCheck(manual = true)
+        }
+    }
+
+    private suspend fun performUpdateCheck(manual: Boolean) {
+        if (manual) {
+            _uiState.update {
+                it.copy(
+                    isCheckingForUpdate = true,
+                    updateStatusText = "CHECKING..."
+                )
+            }
+        }
+        when (val result = AppUpdater.checkForUpdate(getApplication())) {
+            is UpdateCheckResult.UpdateAvailable -> {
+                val now = System.currentTimeMillis()
+                lastSilentCheckAttemptMs = now
+                preferences.saveUpdateCheckResult(
+                    checkedAtMs = now,
+                    availableVersion = result.update.version,
+                    apkUrl = result.update.apkUrl
+                )
+                _uiState.update {
+                    it.copy(
+                        isCheckingForUpdate = false,
+                        availableUpdate = result.update,
+                        updateStatusText = "v${result.update.version} AVAILABLE"
+                    )
+                }
+            }
+
+            is UpdateCheckResult.UpToDate -> {
+                val now = System.currentTimeMillis()
+                lastSilentCheckAttemptMs = now
+                preferences.saveUpdateCheckResult(
+                    checkedAtMs = now,
+                    availableVersion = "",
+                    apkUrl = ""
+                )
+                _uiState.update {
+                    it.copy(
+                        isCheckingForUpdate = false,
+                        availableUpdate = null,
+                        updateStatusText = "UP TO DATE"
+                    )
+                }
+            }
+
+            is UpdateCheckResult.Error -> {
+                _uiState.update {
+                    it.copy(
+                        isCheckingForUpdate = false,
+                        updateStatusText = if (manual) "CHECK FAILED: ${result.message}" else it.updateStatusText
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate() {
+        val state = _uiState.value
+        if (state.isDownloadingUpdate) return
+        val update = state.availableUpdate ?: return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    downloadProgress = 0,
+                    statusMessage = null
+                )
+            }
+
+            val result = AppUpdater.downloadAndInstallUpdate(
+                context = getApplication(),
+                apkUrl = update.apkUrl,
+                onProgress = { progress ->
+                    _uiState.update { it.copy(downloadProgress = progress) }
+                }
+            )
+
+            when (result) {
+                DownloadInstallResult.InstallerLaunched -> {
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            downloadProgress = null,
+                            statusMessage = "INSTALLER LAUNCHED FOR v${update.version}"
+                        )
+                    }
+                }
+
+                DownloadInstallResult.PermissionRequired -> {
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            downloadProgress = null,
+                            statusMessage = "ALLOW INSTALL UNKNOWN APPS & TAP UPDATE AGAIN"
+                        )
+                    }
+                }
+
+                is DownloadInstallResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isDownloadingUpdate = false,
+                            downloadProgress = null,
+                            statusMessage = "UPDATE FAILED: ${result.message}"
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolvePersistedUpdate(
+        settings: LauncherSettings,
+        currentInMemory: AppUpdateInfo?
+    ): AppUpdateInfo? {
+        if (settings.latestAvailableVersion.isBlank() || settings.latestApkUrl.isBlank()) {
+            return null
+        }
+        if (!AppUpdater.isNewerVersion(settings.latestAvailableVersion, installedVersion)) {
+            return null
+        }
+        if (currentInMemory != null && currentInMemory.version == settings.latestAvailableVersion) {
+            return currentInMemory
+        }
+        return AppUpdateInfo(
+            version = settings.latestAvailableVersion,
+            releaseName = "v${settings.latestAvailableVersion}",
+            releaseNotes = "",
+            apkUrl = settings.latestApkUrl
+        )
     }
 
     fun dispatchMediaPlayPause() = sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)

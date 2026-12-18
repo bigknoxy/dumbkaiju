@@ -172,7 +172,9 @@ private fun DumbKaijuApp(
                         onMediaPlayPause = viewModel::dispatchMediaPlayPause,
                         onMediaNext = viewModel::dispatchMediaNext,
                         onOpenDefaultMusicApp = viewModel::openDefaultMusicApp,
-                        onDismissStatus = viewModel::clearStatusMessage
+                        onDismissStatus = viewModel::clearStatusMessage,
+                        onCheckForUpdates = viewModel::checkForUpdatesIfDue,
+                        onInstallUpdate = viewModel::downloadAndInstallUpdate
                     )
                 }
 
@@ -211,7 +213,9 @@ private fun DumbKaijuApp(
                         onSelectPauseCodeLength = viewModel::setPauseCodeLength,
                         onSavePauseCode = viewModel::setPauseCode,
                         onToggleEssential = viewModel::toggleEssential,
-                        onToggleRestricted = viewModel::toggleRestricted
+                        onToggleRestricted = viewModel::toggleRestricted,
+                        onCheckForUpdates = viewModel::checkForUpdatesManual,
+                        onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate
                     )
                 }
             }

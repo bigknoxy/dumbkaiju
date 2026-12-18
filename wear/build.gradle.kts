@@ -17,6 +17,21 @@ android {
         versionName = project.findProperty("DUMBKAIJU_VERSION_NAME")?.toString() ?: "1.0.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            val ksPath = System.getenv("DUMBKAIJU_KEYSTORE_PATH")
+                ?.takeIf { it.isNotBlank() }
+                ?: "${System.getProperty("user.home")}/.android/debug.keystore"
+            val ksFile = file(ksPath)
+            if (ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
