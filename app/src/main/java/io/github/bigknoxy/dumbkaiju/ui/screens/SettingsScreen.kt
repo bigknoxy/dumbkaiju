@@ -66,6 +66,7 @@ fun SettingsScreen(
     onToggleHideStatusBar: (Boolean) -> Unit,
     onSelectEmblem: (KaijuEmblem) -> Unit,
     onToggleRoarSound: (Boolean) -> Unit,
+    onSelectDefaultMusicApp: (String) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
     onTogglePauseCodeEnabled: (Boolean) -> Unit,
     onSelectPauseCodeLength: (Int) -> Unit,
@@ -368,6 +369,60 @@ fun SettingsScreen(
                             accent = true,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+            }
+
+            // 4. Media // Default Audio App
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                val resolvedMusicApp = uiState.resolveDefaultMusicApp()
+                val autoSelected = settings.defaultMusicPackage.isEmpty()
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "MEDIA // DEFAULT AUDIO APP",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = if (autoSelected) {
+                            "ACTIVE: AUTO-DETECT (${resolvedMusicApp?.label?.uppercase(Locale.US) ?: "NONE FOUND"})"
+                        } else {
+                            "ACTIVE: ${resolvedMusicApp?.label?.uppercase(Locale.US) ?: settings.defaultMusicPackage}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                    KaijuButton(
+                        label = if (autoSelected) "[*] AUTO-DETECT" else "[AUTO-DETECT]",
+                        onClick = { onSelectDefaultMusicApp("") },
+                        filled = autoSelected,
+                        accent = autoSelected,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (uiState.musicApps.isEmpty()) {
+                        Text(
+                            text = "NO AUDIO APPS DETECTED ON DEVICE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    } else {
+                        uiState.musicApps.forEach { app ->
+                            val selected = settings.defaultMusicPackage == app.packageName
+                            KaijuButton(
+                                label = if (selected) {
+                                    "[*] ${app.label.uppercase(Locale.US)}"
+                                } else {
+                                    app.label.uppercase(Locale.US)
+                                },
+                                onClick = { onSelectDefaultMusicApp(app.packageName) },
+                                filled = selected,
+                                accent = selected,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }

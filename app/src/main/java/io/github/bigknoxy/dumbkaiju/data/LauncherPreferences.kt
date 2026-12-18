@@ -28,7 +28,8 @@ data class LauncherSettings(
     val pauseCodeLength: Int = 4,
     val pauseCode: String = DEFAULT_PAUSE_CODE,
     val essentialsSeeded: Boolean = false,
-    val hideStatusBar: Boolean = false
+    val hideStatusBar: Boolean = false,
+    val defaultMusicPackage: String = ""
 ) {
     companion object {
         const val DEFAULT_PAUSE_CODE = "1954"
@@ -52,6 +53,7 @@ class LauncherPreferences(private val context: Context) {
         val PAUSE_CODE = stringPreferencesKey("pause_code")
         val ESSENTIALS_SEEDED = booleanPreferencesKey("essentials_seeded")
         val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
+        val DEFAULT_MUSIC_PACKAGE = stringPreferencesKey("default_music_package")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
@@ -77,7 +79,8 @@ class LauncherPreferences(private val context: Context) {
             pauseCodeLength = codeLength,
             pauseCode = normalizeCode(rawCode, codeLength),
             essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false,
-            hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false
+            hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,
+            defaultMusicPackage = prefs[Keys.DEFAULT_MUSIC_PACKAGE] ?: ""
         )
     }
 
@@ -203,6 +206,12 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setHideStatusBar(hidden: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.HIDE_STATUS_BAR] = hidden
+        }
+    }
+
+    suspend fun setDefaultMusicPackage(packageName: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_MUSIC_PACKAGE] = packageName
         }
     }
 
