@@ -13,9 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -217,23 +219,139 @@ private fun DrawScope.drawTacticalGuardian(
     bg: Color,
     roarProgress: Float
 ) {
-    // Subtle radar ring
+    val center = Offset(w * 0.5f, h * 0.5f)
+    val roarEnvelope = if (roarProgress > 0f) {
+        sin(roarProgress * PI).toFloat().coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+
+    // Vibrant radial energy aura behind the silhouette (intensifies during roar)
+    val auraRadius = w * (0.49f + roarEnvelope * 0.07f)
     drawCircle(
-        color = primary.copy(alpha = if (roarProgress > 0f) 0.45f else 0.25f),
-        radius = w * 0.47f,
-        style = Stroke(width = w * 0.025f)
+        brush = Brush.radialGradient(
+            colorStops = arrayOf(
+                0.0f to accent.copy(alpha = (0.28f + roarEnvelope * 0.26f).coerceIn(0f, 1f)),
+                0.55f to primary.copy(alpha = (0.12f + roarEnvelope * 0.14f).coerceIn(0f, 1f)),
+                1.0f to Color.Transparent
+            ),
+            center = center,
+            radius = auraRadius
+        ),
+        radius = auraRadius,
+        center = center
     )
 
-    when (emblem) {
-        KaijuEmblem.ALPHA_TITAN -> drawAlphaTitan(w, h, primary, accent, bg, roarProgress)
-        KaijuEmblem.SOLAR_SERAPH -> drawSolarSeraph(w, h, primary, accent, bg)
-        KaijuEmblem.TOXIC_SLUDGE -> drawToxicSludge(w, h, primary, accent, bg)
-        KaijuEmblem.CYBER_TITAN -> drawCyberTitan(w, h, primary, accent, bg)
-        KaijuEmblem.TRI_HYDRA -> drawTriHydra(w, h, primary, accent, bg)
-        KaijuEmblem.MAGMA_RAPTOR -> drawMagmaRaptor(w, h, primary, accent, bg)
-        KaijuEmblem.APEX_PRIMATE -> drawApexPrimate(w, h, primary, accent, bg)
-        KaijuEmblem.CRYSTAL_TITAN -> drawCrystalTitan(w, h, primary, accent, bg)
+    // Double-ring glow on outer tactical radar circle + inner hairline ring
+    val outerRadius = w * 0.47f
+    drawCircle(
+        color = primary.copy(alpha = 0.14f + roarEnvelope * 0.18f),
+        radius = outerRadius,
+        center = center,
+        style = Stroke(width = w * 0.055f)
+    )
+    drawCircle(
+        color = primary.copy(alpha = if (roarProgress > 0f) 0.72f else 0.42f),
+        radius = outerRadius,
+        center = center,
+        style = Stroke(width = w * 0.02f)
+    )
+    drawCircle(
+        color = primary.copy(alpha = if (roarProgress > 0f) 0.36f else 0.18f),
+        radius = w * 0.425f,
+        center = center,
+        style = Stroke(width = w * 0.01f)
+    )
+
+    // Crisp N/S/E/W tactical radar crosshair ticks
+    val tickInner = w * 0.40f
+    val tickOuter = w * 0.495f
+    val tickColor = primary.copy(alpha = if (roarProgress > 0f) 0.90f else 0.65f)
+    val tickAccent = accent.copy(alpha = if (roarProgress > 0f) 0.95f else 0.70f)
+    for (dir in 0 until 4) {
+        val angleRad = dir * (PI / 2.0)
+        val cosA = cos(angleRad).toFloat()
+        val sinA = sin(angleRad).toFloat()
+        drawLine(
+            color = tickColor,
+            start = Offset(center.x + cosA * tickInner, center.y + sinA * tickInner),
+            end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter),
+            strokeWidth = w * 0.022f,
+            cap = StrokeCap.Square
+        )
+        drawLine(
+            color = tickAccent,
+            start = Offset(center.x + cosA * (w * 0.455f), center.y + sinA * (w * 0.455f)),
+            end = Offset(center.x + cosA * tickOuter, center.y + sinA * tickOuter),
+            strokeWidth = w * 0.014f,
+            cap = StrokeCap.Square
+        )
     }
+
+    val rimHighlight = lerp(primary, Color.White, 0.45f)
+    val coreGlow = lerp(accent, Color.White, 0.55f)
+
+    when (emblem) {
+        KaijuEmblem.ALPHA_TITAN -> drawAlphaTitan(w, h, primary, accent, bg, rimHighlight, coreGlow, roarProgress)
+        KaijuEmblem.SOLAR_SERAPH -> drawSolarSeraph(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.TOXIC_SLUDGE -> drawToxicSludge(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.CYBER_TITAN -> drawCyberTitan(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.TRI_HYDRA -> drawTriHydra(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.MAGMA_RAPTOR -> drawMagmaRaptor(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.APEX_PRIMATE -> drawApexPrimate(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.CRYSTAL_TITAN -> drawCrystalTitan(w, h, primary, accent, bg, rimHighlight, coreGlow)
+    }
+}
+
+private fun DrawScope.drawPathWithRim(
+    path: Path,
+    fillColor: Color,
+    rimColor: Color,
+    rimWidth: Float
+) {
+    drawPath(path = path, color = fillColor)
+    drawPath(
+        path = path,
+        color = rimColor,
+        style = Stroke(width = rimWidth, join = StrokeJoin.Miter)
+    )
+}
+
+private fun DrawScope.drawGlowingCircle(
+    center: Offset,
+    socketRadius: Float,
+    irisRadius: Float,
+    bg: Color,
+    accent: Color,
+    coreGlow: Color
+) {
+    drawCircle(color = bg, radius = socketRadius, center = center)
+    drawCircle(color = accent, radius = irisRadius, center = center)
+    drawCircle(color = coreGlow, radius = irisRadius * 0.52f, center = center)
+}
+
+private fun DrawScope.drawGlowingRectEye(
+    topLeft: Offset,
+    size: Size,
+    bg: Color,
+    accent: Color,
+    coreGlow: Color
+) {
+    drawRect(color = bg, topLeft = topLeft, size = size)
+    val padX = size.width * 0.14f
+    val padY = size.height * 0.20f
+    drawRect(
+        color = accent,
+        topLeft = Offset(topLeft.x + padX, topLeft.y + padY),
+        size = Size(size.width - padX * 2f, size.height - padY * 2f)
+    )
+    val corePadX = size.width * 0.28f
+    val corePadY = size.height * 0.34f
+    drawRect(
+        color = coreGlow,
+        topLeft = Offset(topLeft.x + corePadX, topLeft.y + corePadY),
+        size = Size(size.width - corePadX * 2f, size.height - corePadY * 2f)
+    )
 }
 
 private fun DrawScope.drawAlphaTitan(
@@ -242,6 +360,8 @@ private fun DrawScope.drawAlphaTitan(
     primary: Color,
     accent: Color,
     bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color,
     roarProgress: Float
 ) {
     val fins = Path().apply {
@@ -258,7 +378,28 @@ private fun DrawScope.drawAlphaTitan(
         lineTo(w * 0.29f, h * 0.54f)
         close()
     }
+    // Outer dorsal glow halo + vivid dorsal plates + glowing inner spines
+    drawPath(
+        path = fins,
+        color = accent.copy(alpha = 0.35f),
+        style = Stroke(width = w * 0.032f, join = StrokeJoin.Miter)
+    )
     drawPath(path = fins, color = accent)
+    val finCores = Path().apply {
+        moveTo(w * 0.35f, h * 0.26f)
+        lineTo(w * 0.25f, h * 0.17f)
+        lineTo(w * 0.39f, h * 0.22f)
+        close()
+        moveTo(w * 0.28f, h * 0.43f)
+        lineTo(w * 0.17f, h * 0.375f)
+        lineTo(w * 0.31f, h * 0.39f)
+        close()
+        moveTo(w * 0.24f, h * 0.61f)
+        lineTo(w * 0.14f, h * 0.58f)
+        lineTo(w * 0.27f, h * 0.56f)
+        close()
+    }
+    drawPath(path = finCores, color = coreGlow)
 
     val body = Path().apply {
         moveTo(w * 0.26f, h * 0.86f)
@@ -274,17 +415,25 @@ private fun DrawScope.drawAlphaTitan(
         lineTo(w * 0.62f, h * 0.86f)
         close()
     }
-    drawPath(path = body, color = primary)
+    drawPathWithRim(body, primary, rimHighlight.copy(alpha = 0.88f), w * 0.018f)
 
-    drawRect(
-        color = bg,
+    // Neck gill vents for crisp tactical definition
+    for (i in 0..2) {
+        val y = h * (0.58f + i * 0.065f)
+        drawLine(
+            color = bg,
+            start = Offset(w * 0.40f, y),
+            end = Offset(w * 0.47f, y + h * 0.02f),
+            strokeWidth = w * 0.018f
+        )
+    }
+
+    drawGlowingRectEye(
         topLeft = Offset(w * 0.54f, h * 0.27f),
-        size = Size(w * 0.09f, h * 0.06f)
-    )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.56f, h * 0.285f),
-        size = Size(w * 0.05f, h * 0.03f)
+        size = Size(w * 0.095f, h * 0.06f),
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
     )
 
     if (roarProgress > 0f) {
@@ -296,6 +445,13 @@ private fun DrawScope.drawAlphaTitan(
             close()
         }
         drawPath(path = beam, color = accent.copy(alpha = beamAlpha * 0.75f))
+        val beamCore = Path().apply {
+            moveTo(w * 0.64f, h * 0.41f)
+            lineTo(w * 0.92f, h * 0.38f)
+            lineTo(w * 0.92f, h * 0.46f)
+            close()
+        }
+        drawPath(path = beamCore, color = coreGlow.copy(alpha = beamAlpha * 0.92f))
     }
 }
 
@@ -304,7 +460,9 @@ private fun DrawScope.drawSolarSeraph(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
     // Symmetrical twin-winged moth guardian
     val leftWing = Path().apply {
@@ -327,10 +485,37 @@ private fun DrawScope.drawSolarSeraph(
         lineTo(w * 0.54f, h * 0.58f)
         close()
     }
-    drawPath(path = leftWing, color = primary)
-    drawPath(path = rightWing, color = primary)
+    val rimWidth = w * 0.017f
+    drawPathWithRim(leftWing, primary, rimHighlight.copy(alpha = 0.85f), rimWidth)
+    drawPathWithRim(rightWing, primary, rimHighlight.copy(alpha = 0.85f), rimWidth)
 
-    // Feathery antennae
+    // Luminous solar wing vein arcs
+    drawLine(
+        color = accent,
+        start = Offset(w * 0.42f, h * 0.40f),
+        end = Offset(w * 0.17f, h * 0.25f),
+        strokeWidth = w * 0.022f
+    )
+    drawLine(
+        color = coreGlow,
+        start = Offset(w * 0.42f, h * 0.40f),
+        end = Offset(w * 0.19f, h * 0.26f),
+        strokeWidth = w * 0.01f
+    )
+    drawLine(
+        color = accent,
+        start = Offset(w * 0.58f, h * 0.40f),
+        end = Offset(w * 0.83f, h * 0.25f),
+        strokeWidth = w * 0.022f
+    )
+    drawLine(
+        color = coreGlow,
+        start = Offset(w * 0.58f, h * 0.40f),
+        end = Offset(w * 0.81f, h * 0.26f),
+        strokeWidth = w * 0.01f
+    )
+
+    // Feathery antennae with glowing tips
     drawLine(
         color = accent,
         start = Offset(w * 0.46f, h * 0.28f),
@@ -338,11 +523,25 @@ private fun DrawScope.drawSolarSeraph(
         strokeWidth = w * 0.03f
     )
     drawLine(
+        color = coreGlow,
+        start = Offset(w * 0.46f, h * 0.28f),
+        end = Offset(w * 0.36f, h * 0.14f),
+        strokeWidth = w * 0.012f
+    )
+    drawLine(
         color = accent,
         start = Offset(w * 0.54f, h * 0.28f),
         end = Offset(w * 0.64f, h * 0.14f),
         strokeWidth = w * 0.03f
     )
+    drawLine(
+        color = coreGlow,
+        start = Offset(w * 0.54f, h * 0.28f),
+        end = Offset(w * 0.64f, h * 0.14f),
+        strokeWidth = w * 0.012f
+    )
+    drawCircle(color = coreGlow, radius = w * 0.02f, center = Offset(w * 0.36f, h * 0.14f))
+    drawCircle(color = coreGlow, radius = w * 0.02f, center = Offset(w * 0.64f, h * 0.14f))
 
     // Central thorax & abdomen
     val body = Path().apply {
@@ -354,17 +553,35 @@ private fun DrawScope.drawSolarSeraph(
         lineTo(w * 0.42f, h * 0.38f)
         close()
     }
-    drawPath(path = body, color = primary)
+    drawPathWithRim(body, primary, rimHighlight.copy(alpha = 0.90f), rimWidth)
 
     // Glowing wing eye-spots
-    drawCircle(color = bg, radius = w * 0.075f, center = Offset(w * 0.26f, h * 0.38f))
-    drawCircle(color = accent, radius = w * 0.048f, center = Offset(w * 0.26f, h * 0.38f))
-    drawCircle(color = bg, radius = w * 0.075f, center = Offset(w * 0.74f, h * 0.38f))
-    drawCircle(color = accent, radius = w * 0.048f, center = Offset(w * 0.74f, h * 0.38f))
+    drawGlowingCircle(
+        center = Offset(w * 0.26f, h * 0.38f),
+        socketRadius = w * 0.075f,
+        irisRadius = w * 0.048f,
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
+    )
+    drawGlowingCircle(
+        center = Offset(w * 0.74f, h * 0.38f),
+        socketRadius = w * 0.075f,
+        irisRadius = w * 0.048f,
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
+    )
 
     // Glowing thorax core
-    drawCircle(color = bg, radius = w * 0.045f, center = Offset(w * 0.50f, h * 0.44f))
-    drawCircle(color = accent, radius = w * 0.028f, center = Offset(w * 0.50f, h * 0.44f))
+    drawGlowingCircle(
+        center = Offset(w * 0.50f, h * 0.44f),
+        socketRadius = w * 0.048f,
+        irisRadius = w * 0.032f,
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
+    )
 }
 
 private fun DrawScope.drawToxicSludge(
@@ -372,7 +589,9 @@ private fun DrawScope.drawToxicSludge(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
     // Dripping bulbous sludge silhouette
     val sludgeBody = Path().apply {
@@ -394,9 +613,9 @@ private fun DrawScope.drawToxicSludge(
         lineTo(w * 0.22f, h * 0.82f)
         close()
     }
-    drawPath(path = sludgeBody, color = primary)
+    drawPathWithRim(sludgeBody, primary, rimHighlight.copy(alpha = 0.88f), w * 0.018f)
 
-    // Slanted glowing eyes
+    // Slanted glowing eyes with blazing inner cores
     val leftEye = Path().apply {
         moveTo(w * 0.28f, h * 0.38f)
         lineTo(w * 0.44f, h * 0.45f)
@@ -426,10 +645,16 @@ private fun DrawScope.drawToxicSludge(
     }
     drawPath(path = leftPupil, color = accent)
     drawPath(path = rightPupil, color = accent)
+    drawCircle(color = coreGlow, radius = w * 0.016f, center = Offset(w * 0.35f, h * 0.445f))
+    drawCircle(color = coreGlow, radius = w * 0.016f, center = Offset(w * 0.64f, h * 0.44f))
 
-    // Toxic bubble accents
-    drawCircle(color = accent, radius = w * 0.032f, center = Offset(w * 0.46f, h * 0.62f))
-    drawCircle(color = accent, radius = w * 0.024f, center = Offset(w * 0.60f, h * 0.58f))
+    // Toxic glowing bubbles + bright core highlights
+    drawCircle(color = accent, radius = w * 0.036f, center = Offset(w * 0.45f, h * 0.61f))
+    drawCircle(color = coreGlow, radius = w * 0.018f, center = Offset(w * 0.442f, h * 0.602f))
+    drawCircle(color = accent, radius = w * 0.026f, center = Offset(w * 0.60f, h * 0.57f))
+    drawCircle(color = coreGlow, radius = w * 0.013f, center = Offset(w * 0.594f, h * 0.564f))
+    drawCircle(color = accent, radius = w * 0.020f, center = Offset(w * 0.35f, h * 0.57f))
+    drawCircle(color = coreGlow, radius = w * 0.010f, center = Offset(w * 0.346f, h * 0.566f))
 }
 
 private fun DrawScope.drawCyberTitan(
@@ -437,28 +662,40 @@ private fun DrawScope.drawCyberTitan(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
-    // Angular shoulder missile pods
+    val rimWidth = w * 0.017f
+
+    // Angular shoulder missile pods with rim + glowing warheads
+    drawRect(color = primary, topLeft = Offset(w * 0.14f, h * 0.42f), size = Size(w * 0.14f, h * 0.20f))
     drawRect(
-        color = primary,
+        color = rimHighlight.copy(alpha = 0.85f),
         topLeft = Offset(w * 0.14f, h * 0.42f),
-        size = Size(w * 0.14f, h * 0.20f)
+        size = Size(w * 0.14f, h * 0.20f),
+        style = Stroke(width = rimWidth)
     )
+    drawRect(color = primary, topLeft = Offset(w * 0.72f, h * 0.42f), size = Size(w * 0.14f, h * 0.20f))
     drawRect(
-        color = primary,
+        color = rimHighlight.copy(alpha = 0.85f),
         topLeft = Offset(w * 0.72f, h * 0.42f),
-        size = Size(w * 0.14f, h * 0.20f)
+        size = Size(w * 0.14f, h * 0.20f),
+        style = Stroke(width = rimWidth)
     )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.17f, h * 0.45f),
-        size = Size(w * 0.08f, h * 0.05f)
+    drawGlowingRectEye(
+        topLeft = Offset(w * 0.165f, h * 0.445f),
+        size = Size(w * 0.09f, h * 0.06f),
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
     )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.75f, h * 0.45f),
-        size = Size(w * 0.08f, h * 0.05f)
+    drawGlowingRectEye(
+        topLeft = Offset(w * 0.745f, h * 0.445f),
+        size = Size(w * 0.09f, h * 0.06f),
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
     )
 
     // Angular armored cybernetic torso + head
@@ -475,30 +712,20 @@ private fun DrawScope.drawCyberTitan(
         lineTo(w * 0.68f, h * 0.86f)
         close()
     }
-    drawPath(path = mechaBody, color = primary)
+    drawPathWithRim(mechaBody, primary, rimHighlight.copy(alpha = 0.90f), rimWidth)
 
-    // Glowing optic visor
-    drawRect(
-        color = bg,
-        topLeft = Offset(w * 0.37f, h * 0.23f),
-        size = Size(w * 0.26f, h * 0.07f)
-    )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.39f, h * 0.245f),
-        size = Size(w * 0.22f, h * 0.04f)
-    )
+    // Glowing optic visor with bright laser core line
+    drawRect(color = bg, topLeft = Offset(w * 0.37f, h * 0.23f), size = Size(w * 0.26f, h * 0.07f))
+    drawRect(color = accent, topLeft = Offset(w * 0.39f, h * 0.245f), size = Size(w * 0.22f, h * 0.04f))
+    drawRect(color = coreGlow, topLeft = Offset(w * 0.41f, h * 0.256f), size = Size(w * 0.18f, h * 0.018f))
 
     // Chest reactor core vent
-    drawRect(
-        color = bg,
+    drawGlowingRectEye(
         topLeft = Offset(w * 0.42f, h * 0.50f),
-        size = Size(w * 0.16f, h * 0.12f)
-    )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.45f, h * 0.53f),
-        size = Size(w * 0.10f, h * 0.06f)
+        size = Size(w * 0.16f, h * 0.12f),
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
     )
 }
 
@@ -507,8 +734,12 @@ private fun DrawScope.drawTriHydra(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
+    val rimWidth = w * 0.017f
+
     // Broad fanned lightning dragon wings
     val wings = Path().apply {
         moveTo(w * 0.40f, h * 0.50f)
@@ -527,7 +758,13 @@ private fun DrawScope.drawTriHydra(
         lineTo(w * 0.58f, h * 0.66f)
         close()
     }
-    drawPath(path = wings, color = primary)
+    drawPathWithRim(wings, primary, rimHighlight.copy(alpha = 0.85f), rimWidth)
+
+    // Glowing wing lightning ribs
+    drawLine(color = accent, start = Offset(w * 0.38f, h * 0.52f), end = Offset(w * 0.14f, h * 0.33f), strokeWidth = w * 0.02f)
+    drawLine(color = coreGlow, start = Offset(w * 0.38f, h * 0.52f), end = Offset(w * 0.16f, h * 0.35f), strokeWidth = w * 0.009f)
+    drawLine(color = accent, start = Offset(w * 0.62f, h * 0.52f), end = Offset(w * 0.86f, h * 0.33f), strokeWidth = w * 0.02f)
+    drawLine(color = coreGlow, start = Offset(w * 0.62f, h * 0.52f), end = Offset(w * 0.84f, h * 0.35f), strokeWidth = w * 0.009f)
 
     // Central torso & three serpentine necks/heads
     val hydraBody = Path().apply {
@@ -553,25 +790,27 @@ private fun DrawScope.drawTriHydra(
         lineTo(w * 0.62f, h * 0.86f)
         close()
     }
-    drawPath(path = hydraBody, color = primary)
+    drawPathWithRim(hydraBody, primary, rimHighlight.copy(alpha = 0.90f), rimWidth)
 
-    // Glowing eyes on all 3 heads + crown horns
-    drawCircle(color = bg, radius = w * 0.03f, center = Offset(w * 0.26f, h * 0.25f))
-    drawCircle(color = accent, radius = w * 0.02f, center = Offset(w * 0.26f, h * 0.25f))
+    // Glowing eyes on all 3 heads
+    drawGlowingCircle(Offset(w * 0.26f, h * 0.25f), w * 0.032f, w * 0.022f, bg, accent, coreGlow)
+    drawGlowingCircle(Offset(w * 0.50f, h * 0.21f), w * 0.035f, w * 0.024f, bg, accent, coreGlow)
+    drawGlowingCircle(Offset(w * 0.74f, h * 0.25f), w * 0.032f, w * 0.022f, bg, accent, coreGlow)
 
-    drawCircle(color = bg, radius = w * 0.032f, center = Offset(w * 0.50f, h * 0.21f))
-    drawCircle(color = accent, radius = w * 0.022f, center = Offset(w * 0.50f, h * 0.21f))
-
-    drawCircle(color = bg, radius = w * 0.03f, center = Offset(w * 0.74f, h * 0.25f))
-    drawCircle(color = accent, radius = w * 0.02f, center = Offset(w * 0.74f, h * 0.25f))
-
-    // Lightning crest on center head
+    // Lightning crest on center head + chest arc core
     drawLine(
         color = accent,
         start = Offset(w * 0.50f, h * 0.12f),
-        end = Offset(w * 0.50f, h * 0.06f),
-        strokeWidth = w * 0.03f
+        end = Offset(w * 0.50f, h * 0.055f),
+        strokeWidth = w * 0.034f
     )
+    drawLine(
+        color = coreGlow,
+        start = Offset(w * 0.50f, h * 0.12f),
+        end = Offset(w * 0.50f, h * 0.055f),
+        strokeWidth = w * 0.015f
+    )
+    drawGlowingCircle(Offset(w * 0.50f, h * 0.60f), w * 0.044f, w * 0.028f, bg, accent, coreGlow)
 }
 
 private fun DrawScope.drawMagmaRaptor(
@@ -579,8 +818,12 @@ private fun DrawScope.drawMagmaRaptor(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
+    val rimWidth = w * 0.017f
+
     // Swept volcanic pterosaur wings
     val wings = Path().apply {
         moveTo(w * 0.44f, h * 0.46f)
@@ -595,21 +838,13 @@ private fun DrawScope.drawMagmaRaptor(
         lineTo(w * 0.64f, h * 0.62f)
         close()
     }
-    drawPath(path = wings, color = primary)
+    drawPathWithRim(wings, primary, rimHighlight.copy(alpha = 0.85f), rimWidth)
 
-    // Volcanic wing ridge accents
-    drawLine(
-        color = accent,
-        start = Offset(w * 0.13f, h * 0.25f),
-        end = Offset(w * 0.38f, h * 0.48f),
-        strokeWidth = w * 0.025f
-    )
-    drawLine(
-        color = accent,
-        start = Offset(w * 0.87f, h * 0.25f),
-        end = Offset(w * 0.62f, h * 0.48f),
-        strokeWidth = w * 0.025f
-    )
+    // Volcanic wing ridge accents with molten cores
+    drawLine(color = accent, start = Offset(w * 0.13f, h * 0.25f), end = Offset(w * 0.38f, h * 0.48f), strokeWidth = w * 0.028f)
+    drawLine(color = coreGlow, start = Offset(w * 0.14f, h * 0.26f), end = Offset(w * 0.37f, h * 0.47f), strokeWidth = w * 0.012f)
+    drawLine(color = accent, start = Offset(w * 0.87f, h * 0.25f), end = Offset(w * 0.62f, h * 0.48f), strokeWidth = w * 0.028f)
+    drawLine(color = coreGlow, start = Offset(w * 0.86f, h * 0.26f), end = Offset(w * 0.63f, h * 0.47f), strokeWidth = w * 0.012f)
 
     // Sharp crested pterosaur head & chest
     val torso = Path().apply {
@@ -626,19 +861,27 @@ private fun DrawScope.drawMagmaRaptor(
         lineTo(w * 0.60f, h * 0.84f)
         close()
     }
-    drawPath(path = torso, color = primary)
+    drawPathWithRim(torso, primary, rimHighlight.copy(alpha = 0.90f), rimWidth)
 
-    // Fierce eye + chest magma core
-    drawCircle(color = bg, radius = w * 0.04f, center = Offset(w * 0.55f, h * 0.32f))
-    drawCircle(color = accent, radius = w * 0.025f, center = Offset(w * 0.55f, h * 0.32f))
-    val ember = Path().apply {
-        moveTo(w * 0.50f, h * 0.52f)
-        lineTo(w * 0.56f, h * 0.60f)
-        lineTo(w * 0.50f, h * 0.68f)
-        lineTo(w * 0.44f, h * 0.60f)
+    // Fierce eye + blazing chest magma core
+    drawGlowingCircle(Offset(w * 0.55f, h * 0.32f), w * 0.042f, w * 0.027f, bg, accent, coreGlow)
+
+    val emberOuter = Path().apply {
+        moveTo(w * 0.50f, h * 0.50f)
+        lineTo(w * 0.57f, h * 0.60f)
+        lineTo(w * 0.50f, h * 0.70f)
+        lineTo(w * 0.43f, h * 0.60f)
         close()
     }
-    drawPath(path = ember, color = accent)
+    val emberInner = Path().apply {
+        moveTo(w * 0.50f, h * 0.54f)
+        lineTo(w * 0.54f, h * 0.60f)
+        lineTo(w * 0.50f, h * 0.66f)
+        lineTo(w * 0.46f, h * 0.60f)
+        close()
+    }
+    drawPath(path = emberOuter, color = accent)
+    drawPath(path = emberInner, color = coreGlow)
 }
 
 private fun DrawScope.drawApexPrimate(
@@ -646,7 +889,9 @@ private fun DrawScope.drawApexPrimate(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
     // Broad-shouldered apex primate silhouette
     val silhouette = Path().apply {
@@ -668,36 +913,31 @@ private fun DrawScope.drawApexPrimate(
         lineTo(w * 0.32f, h * 0.86f)
         close()
     }
-    drawPath(path = silhouette, color = primary)
+    drawPathWithRim(silhouette, primary, rimHighlight.copy(alpha = 0.88f), w * 0.018f)
 
     // Fierce brow cutout & glowing eyes
-    drawRect(
-        color = bg,
-        topLeft = Offset(w * 0.38f, h * 0.26f),
-        size = Size(w * 0.24f, h * 0.06f)
-    )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.40f, h * 0.275f),
-        size = Size(w * 0.07f, h * 0.03f)
-    )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.53f, h * 0.275f),
-        size = Size(w * 0.07f, h * 0.03f)
-    )
+    drawRect(color = bg, topLeft = Offset(w * 0.38f, h * 0.26f), size = Size(w * 0.24f, h * 0.06f))
+    drawRect(color = accent, topLeft = Offset(w * 0.40f, h * 0.275f), size = Size(w * 0.07f, h * 0.03f))
+    drawRect(color = coreGlow, topLeft = Offset(w * 0.415f, h * 0.282f), size = Size(w * 0.04f, h * 0.016f))
+    drawRect(color = accent, topLeft = Offset(w * 0.53f, h * 0.275f), size = Size(w * 0.07f, h * 0.03f))
+    drawRect(color = coreGlow, topLeft = Offset(w * 0.545f, h * 0.282f), size = Size(w * 0.04f, h * 0.016f))
 
-    // Bared roar mouth + chest scar accent
-    drawRect(
-        color = bg,
-        topLeft = Offset(w * 0.42f, h * 0.37f),
-        size = Size(w * 0.16f, h * 0.05f)
-    )
+    // Bared roar mouth with fang highlights + glowing battle chest scar
+    drawRect(color = bg, topLeft = Offset(w * 0.42f, h * 0.37f), size = Size(w * 0.16f, h * 0.055f))
+    drawRect(color = rimHighlight, topLeft = Offset(w * 0.435f, h * 0.37f), size = Size(w * 0.025f, h * 0.022f))
+    drawRect(color = rimHighlight, topLeft = Offset(w * 0.54f, h * 0.37f), size = Size(w * 0.025f, h * 0.022f))
+
     drawLine(
         color = accent,
-        start = Offset(w * 0.40f, h * 0.50f),
-        end = Offset(w * 0.60f, h * 0.60f),
-        strokeWidth = w * 0.03f
+        start = Offset(w * 0.39f, h * 0.49f),
+        end = Offset(w * 0.61f, h * 0.61f),
+        strokeWidth = w * 0.034f
+    )
+    drawLine(
+        color = coreGlow,
+        start = Offset(w * 0.40f, h * 0.495f),
+        end = Offset(w * 0.60f, h * 0.605f),
+        strokeWidth = w * 0.014f
     )
 }
 
@@ -706,9 +946,13 @@ private fun DrawScope.drawCrystalTitan(
     h: Float,
     primary: Color,
     accent: Color,
-    bg: Color
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
 ) {
-    // Jagged crystalline shoulder spires (accent)
+    val rimWidth = w * 0.017f
+
+    // Jagged crystalline shoulder spires & crown horn
     val spires = Path().apply {
         // Left shoulder spire cluster
         moveTo(w * 0.30f, h * 0.52f)
@@ -730,7 +974,24 @@ private fun DrawScope.drawCrystalTitan(
         lineTo(w * 0.55f, h * 0.24f)
         close()
     }
-    drawPath(path = spires, color = accent)
+    drawPathWithRim(spires, accent, coreGlow, w * 0.014f)
+
+    // Inner crystal facet highlights
+    val spireFacets = Path().apply {
+        moveTo(w * 0.28f, h * 0.42f)
+        lineTo(w * 0.17f, h * 0.23f)
+        lineTo(w * 0.28f, h * 0.31f)
+        close()
+        moveTo(w * 0.72f, h * 0.42f)
+        lineTo(w * 0.83f, h * 0.23f)
+        lineTo(w * 0.72f, h * 0.31f)
+        close()
+        moveTo(w * 0.48f, h * 0.22f)
+        lineTo(w * 0.50f, h * 0.11f)
+        lineTo(w * 0.52f, h * 0.22f)
+        close()
+    }
+    drawPath(path = spireFacets, color = coreGlow)
 
     // Armored saurian head & torso
     val body = Path().apply {
@@ -744,38 +1005,49 @@ private fun DrawScope.drawCrystalTitan(
         lineTo(w * 0.72f, h * 0.86f)
         close()
     }
-    drawPath(path = body, color = primary)
+    drawPathWithRim(body, primary, rimHighlight.copy(alpha = 0.90f), rimWidth)
 
-    // Glowing eyes & crystal chest core
-    drawRect(
-        color = bg,
+    // Glowing eyes
+    drawGlowingRectEye(
         topLeft = Offset(w * 0.41f, h * 0.28f),
-        size = Size(w * 0.07f, h * 0.045f)
+        size = Size(w * 0.07f, h * 0.045f),
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
     )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.42f, h * 0.29f),
-        size = Size(w * 0.05f, h * 0.025f)
-    )
-    drawRect(
-        color = bg,
+    drawGlowingRectEye(
         topLeft = Offset(w * 0.52f, h * 0.28f),
-        size = Size(w * 0.07f, h * 0.045f)
-    )
-    drawRect(
-        color = accent,
-        topLeft = Offset(w * 0.53f, h * 0.29f),
-        size = Size(w * 0.05f, h * 0.025f)
+        size = Size(w * 0.07f, h * 0.045f),
+        bg = bg,
+        accent = accent,
+        coreGlow = coreGlow
     )
 
-    val core = Path().apply {
-        moveTo(w * 0.50f, h * 0.44f)
-        lineTo(w * 0.58f, h * 0.56f)
-        lineTo(w * 0.50f, h * 0.68f)
-        lineTo(w * 0.42f, h * 0.56f)
+    // Crystal chest core with dark setting + glowing inner facet
+    val coreSetting = Path().apply {
+        moveTo(w * 0.50f, h * 0.42f)
+        lineTo(w * 0.60f, h * 0.56f)
+        lineTo(w * 0.50f, h * 0.70f)
+        lineTo(w * 0.40f, h * 0.56f)
         close()
     }
-    drawPath(path = core, color = accent)
+    val coreOuter = Path().apply {
+        moveTo(w * 0.50f, h * 0.45f)
+        lineTo(w * 0.575f, h * 0.56f)
+        lineTo(w * 0.50f, h * 0.67f)
+        lineTo(w * 0.425f, h * 0.56f)
+        close()
+    }
+    val coreInner = Path().apply {
+        moveTo(w * 0.50f, h * 0.495f)
+        lineTo(w * 0.54f, h * 0.56f)
+        lineTo(w * 0.50f, h * 0.625f)
+        lineTo(w * 0.46f, h * 0.56f)
+        close()
+    }
+    drawPath(path = coreSetting, color = bg)
+    drawPath(path = coreOuter, color = accent)
+    drawPath(path = coreInner, color = coreGlow)
 }
 
 private fun DrawScope.drawPixelGuardian(
@@ -787,15 +1059,56 @@ private fun DrawScope.drawPixelGuardian(
     bg: Color
 ) {
     val sprite = pixelSpriteFor(emblem)
-    val cellW = w / 10f
-    val cellH = h / 10f
 
-    // Crisp boxy frame
+    // Crisp double-bezel DMG-01 LCD frame
+    val outerStroke = w * 0.032f
+    val innerInset = w * 0.058f
+    val innerStroke = w * 0.016f
     drawRect(
-        color = primary.copy(alpha = 0.35f),
-        style = Stroke(width = w * 0.03f)
+        color = accent.copy(alpha = 0.10f),
+        topLeft = Offset(innerInset, innerInset),
+        size = Size(w - innerInset * 2f, h - innerInset * 2f)
+    )
+    drawRect(
+        color = primary.copy(alpha = 0.75f),
+        topLeft = Offset(outerStroke * 0.5f, outerStroke * 0.5f),
+        size = Size(w - outerStroke, h - outerStroke),
+        style = Stroke(width = outerStroke)
+    )
+    drawRect(
+        color = accent.copy(alpha = 0.85f),
+        topLeft = Offset(innerInset, innerInset),
+        size = Size(w - innerInset * 2f, h - innerInset * 2f),
+        style = Stroke(width = innerStroke)
     )
 
+    // Corner pixel rivets
+    val rivetSize = w * 0.048f
+    val rivetHighlight = lerp(accent, bg, 0.55f)
+    val rivetOffsets = listOf(
+        Offset(w * 0.03f, h * 0.03f),
+        Offset(w - w * 0.03f - rivetSize, h * 0.03f),
+        Offset(w * 0.03f, h - h * 0.03f - rivetSize),
+        Offset(w - w * 0.03f - rivetSize, h - h * 0.03f - rivetSize)
+    )
+    for (rivetPos in rivetOffsets) {
+        drawRect(color = primary, topLeft = rivetPos, size = Size(rivetSize, rivetSize))
+        drawRect(
+            color = rivetHighlight,
+            topLeft = Offset(rivetPos.x + rivetSize * 0.25f, rivetPos.y + rivetSize * 0.25f),
+            size = Size(rivetSize * 0.4f, rivetSize * 0.4f)
+        )
+    }
+
+    // Inset 10x10 pixel grid cleanly inside the double bezel
+    val spritePad = w * 0.105f
+    val cellW = (w - spritePad * 2f) / 10f
+    val cellH = (h - spritePad * 2f) / 10f
+
+    val primaryBevel = lerp(primary, accent, 0.50f)
+    val accentGlow = lerp(accent, Color.White, 0.42f)
+
+    // Pass 1: crisp pixel blocks
     for (row in sprite.indices) {
         val line = sprite[row]
         for (col in line.indices) {
@@ -808,9 +1121,36 @@ private fun DrawScope.drawPixelGuardian(
                 }
                 drawRect(
                     color = color,
-                    topLeft = Offset(col * cellW, row * cellH),
+                    topLeft = Offset(spritePad + col * cellW, spritePad + row * cellH),
                     size = Size(cellW + 0.5f, cellH + 0.5f)
                 )
+            }
+        }
+    }
+
+    // Pass 2: subtle glowing highlight pixel pass for razor-sharp 8-bit depth
+    for (row in sprite.indices) {
+        val line = sprite[row]
+        for (col in line.indices) {
+            val ch = line[col]
+            val px = spritePad + col * cellW
+            val py = spritePad + row * cellH
+            if (ch == '*') {
+                drawRect(
+                    color = accentGlow,
+                    topLeft = Offset(px + cellW * 0.16f, py + cellH * 0.16f),
+                    size = Size(cellW * 0.46f, cellH * 0.46f)
+                )
+            } else if (ch == '#') {
+                val topEmpty = row == 0 || sprite[row - 1][col] != '#'
+                val leftEmpty = col == 0 || line[col - 1] != '#'
+                if (topEmpty && leftEmpty) {
+                    drawRect(
+                        color = primaryBevel,
+                        topLeft = Offset(px, py),
+                        size = Size(cellW * 0.45f, cellH * 0.35f)
+                    )
+                }
             }
         }
     }

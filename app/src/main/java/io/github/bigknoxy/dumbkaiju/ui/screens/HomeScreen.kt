@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,7 @@ fun HomeScreen(
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
+    onOpenDefaultMusicApp: () -> Unit,
     onDismissStatus: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -448,41 +450,66 @@ fun HomeScreen(
         }
 
         // Compact Retro Media Control Bar
+        val resolvedMusicApp = uiState.resolveDefaultMusicApp()
+        val mediaAppLabel = resolvedMusicApp?.label?.uppercase(Locale.US)
+            ?: uiState.settings.defaultMusicPackage
+                .takeIf { it.isNotBlank() }
+                ?.uppercase(Locale.US)
+            ?: "NO AUDIO APP"
+
         KaijuPanel(
             modifier = Modifier.fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDefaultMusicApp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
-                        text = "AUDIO DECK",
+                        text = "MEDIA // $mediaAppLabel",
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary
+                        color = palette.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     )
+                    KaijuButton(
+                        label = "[OPEN]",
+                        onClick = onOpenDefaultMusicApp,
+                        accent = true
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                     Text(
                         text = if (uiState.isMusicActive) "STREAM: ACTIVE" else "STREAM: STANDBY",
                         style = MaterialTheme.typography.labelSmall,
                         color = if (uiState.isMusicActive) palette.accent else palette.muted
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KaijuButton(
-                        label = "|<",
-                        onClick = onMediaPrevious
-                    )
-                    KaijuButton(
-                        label = ">||",
-                        onClick = onMediaPlayPause,
-                        accent = uiState.isMusicActive
-                    )
-                    KaijuButton(
-                        label = ">|",
-                        onClick = onMediaNext
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KaijuButton(
+                            label = "[<<]",
+                            onClick = onMediaPrevious
+                        )
+                        KaijuButton(
+                            label = "[>/||]",
+                            onClick = onMediaPlayPause,
+                            accent = uiState.isMusicActive
+                        )
+                        KaijuButton(
+                            label = "[>>]",
+                            onClick = onMediaNext
+                        )
+                    }
                 }
             }
         }

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 enum class LauncherScreen {
     HOME,
@@ -35,6 +36,7 @@ data class LauncherUiState(
     val settings: LauncherSettings = LauncherSettings(),
     val installedApps: List<AppInfo> = emptyList(),
     val essentialApps: List<AppInfo> = emptyList(),
+    val musicApps: List<AppInfo> = emptyList(),
     val usageReport: DailyUsageReport = DailyUsageReport(
         hasAccess = false,
         totalScreenTimeMillis = 0L,
@@ -44,7 +46,18 @@ data class LauncherUiState(
     val isMusicActive: Boolean = false,
     val pendingRestrictedApp: AppInfo? = null,
     val statusMessage: String? = null
-)
+) {
+    /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
+    fun resolveDefaultMusicApp(): AppInfo? {
+        val configured = settings.defaultMusicPackage
+        if (configured.isNotBlank()) {
+            return musicApps.firstOrNull { it.packageName == configured }
+                ?: installedApps.firstOrNull { it.packageName == configured }
+        }
+        return musicApps.firstOrNull { it.packageName == AppRepository.SPOTIFY_PACKAGE }
+            ?: musicApps.firstOrNull()
+    }
+}
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -86,6 +99,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshPermissionsAndMedia()
         viewModelScope.launch {
             val apps = appRepository.loadLaunchableApps()
+            val detectedMusicApps = appRepository.detectMusicApps(apps)
             val defaults = appRepository.suggestDefaultEssentialPackages(apps)
             preferences.seedDefaultEssentialsIfNeeded(defaults)
 
@@ -97,6 +111,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 state.copy(
                     installedApps = apps,
                     essentialApps = essential,
+                    musicApps = detectedMusicApps,
                     usageReport = report
                 )
             }
@@ -240,6 +255,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setHideStatusBar(hidden: Boolean) {
         viewModelScope.launch {
             preferences.setHideStatusBar(hidden)
+        }
+    }
+
+    fun setDefaultMusicPackage(packageName: String) {
+        viewModelScope.launch {
+            preferences.setDefaultMusicPackage(packageName)
+        }
+    }
+
+    fun openDefaultMusicApp() {
+        val state = _uiState.value
+        val configuredPackage = state.settings.defaultMusicPackage.takeIf { it.isNotBlank() }
+        val targetApp = state.resolveDefaultMusicApp()
+        val targetPackage = targetApp?.packageName ?: configuredPackage
+        if (targetPackage == null) {
+            _uiState.update { it.copy(statusMessage = "NO AUDIO APP INSTALLED") }
+            return
+        }
+        val launched = appRepository.launchApp(targetPackage)
+        if (!launched) {
+            val label = targetApp?.label?.uppercase(Locale.US) ?: targetPackage
+            _uiState.update { it.copy(statusMessage = "UNABLE TO LAUNCH: $label") }
         }
     }
 

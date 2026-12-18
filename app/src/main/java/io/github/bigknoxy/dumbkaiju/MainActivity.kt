@@ -171,6 +171,7 @@ private fun DumbKaijuApp(
                         onMediaPrevious = viewModel::dispatchMediaPrevious,
                         onMediaPlayPause = viewModel::dispatchMediaPlayPause,
                         onMediaNext = viewModel::dispatchMediaNext,
+                        onOpenDefaultMusicApp = viewModel::openDefaultMusicApp,
                         onDismissStatus = viewModel::clearStatusMessage
                     )
                 }
@@ -204,6 +205,7 @@ private fun DumbKaijuApp(
                         onToggleHideStatusBar = viewModel::setHideStatusBar,
                         onSelectEmblem = viewModel::setKaijuEmblem,
                         onToggleRoarSound = viewModel::setRoarSoundEnabled,
+                        onSelectDefaultMusicApp = viewModel::setDefaultMusicPackage,
                         onOpenDndPolicySettings = onOpenDndPolicySettings,
                         onTogglePauseCodeEnabled = viewModel::setPauseCodeEnabled,
                         onSelectPauseCodeLength = viewModel::setPauseCodeLength,
