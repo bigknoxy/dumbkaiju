@@ -3,6 +3,9 @@ package io.github.bigknoxy.dumbkaiju.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -12,31 +15,46 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.bigknoxy.dumbkaiju.data.FeedImageCache
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedItem
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
+import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
+import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuThemeMode
 import java.util.Locale
 import kotlin.math.abs
 
 private const val GOOGLE_APP_PACKAGE = "com.google.android.googlequicksearchbox"
 private const val GOOGLE_NEWS_FALLBACK_URL = "https://news.google.com"
+private val HEISEI_RULE_RED = Color(0xFFE60012)
 
 @Composable
 fun IntelFeedScreen(
@@ -46,8 +64,10 @@ fun IntelFeedScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
+    val themeMode = LocalKaijuThemeMode.current
     val context = LocalContext.current
     val currentOnNavigateHome by rememberUpdatedState(onNavigateHome)
+    val retroColorFilter = remember(themeMode) { buildRetroFeedColorFilter(themeMode) }
 
     Column(
         modifier = modifier
@@ -66,7 +86,7 @@ fun IntelFeedScreen(
                         totalDragY = 0f
                     },
                     onDragEnd = {
-                        if (totalDragX >= thresholdPx && totalDragX > abs(totalDragY)) {
+                        if (totalDragX <= -thresholdPx && abs(totalDragX) > abs(totalDragY)) {
                             currentOnNavigateHome()
                         }
                         totalDragX = 0f
@@ -161,7 +181,7 @@ fun IntelFeedScreen(
                                 color = palette.primary
                             )
                             Text(
-                                text = "SOURCE: GOOGLE NEWS RSS // SWIPE RIGHT TO RETURN",
+                                text = "SOURCE: WIRE RSS // SWIPE LEFT TO RETURN",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.muted
                             )
@@ -212,7 +232,7 @@ fun IntelFeedScreen(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             itemsIndexed(
                                 items = intelFeedState.items,
@@ -221,6 +241,8 @@ fun IntelFeedScreen(
                                 IntelFeedCard(
                                     index = index,
                                     item = item,
+                                    themeMode = themeMode,
+                                    retroColorFilter = retroColorFilter,
                                     onClick = { openArticleUrl(context, item.link) }
                                 )
                             }
@@ -236,49 +258,230 @@ fun IntelFeedScreen(
 private fun IntelFeedCard(
     index: Int,
     item: IntelFeedItem,
+    themeMode: KaijuThemeMode,
+    retroColorFilter: ColorFilter,
     onClick: () -> Unit
 ) {
     val palette = LocalKaijuPalette.current
+    val imageUrl = item.imageUrl
+    var bannerBitmap by remember(imageUrl) {
+        mutableStateOf<ImageBitmap?>(imageUrl?.let { FeedImageCache.getCached(it) })
+    }
+
+    LaunchedEffect(imageUrl) {
+        if (imageUrl != null && bannerBitmap == null) {
+            bannerBitmap = FeedImageCache.loadImage(imageUrl)
+        }
+    }
 
     KaijuPanel(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
         backgroundColor = palette.surfaceElevated,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        contentPadding = PaddingValues(0.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${item.source.uppercase(Locale.US)} // ${item.pubDate}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
-                )
-                Text(
-                    text = "[${(index + 1).toString().padStart(2, '0')}]",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.muted
+        Column(modifier = Modifier.fillMaxWidth()) {
+            bannerBitmap?.let { bitmap ->
+                RetroBannerImage(
+                    bitmap = bitmap,
+                    contentDescription = item.title,
+                    themeMode = themeMode,
+                    colorFilter = retroColorFilter,
+                    dividerColor = palette.border
                 )
             }
-            Text(
-                text = item.title.uppercase(Locale.US),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = palette.primary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = item.source.uppercase(Locale.US),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    Text(
+                        text = "${item.pubDate} [${(index + 1).toString().padStart(2, '0')}]",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted,
+                        maxLines = 1
+                    )
+                }
+
+                Text(
+                    text = item.title.uppercase(Locale.US),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primary,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = "[OPEN ARTICLE \u25B8]",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted,
+                    maxLines = 1
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun RetroBannerImage(
+    bitmap: ImageBitmap,
+    contentDescription: String,
+    themeMode: KaijuThemeMode,
+    colorFilter: ColorFilter,
+    dividerColor: Color
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(132.dp)
+    ) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            colorFilter = colorFilter,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        when (themeMode) {
+            KaijuThemeMode.SHOWA_CRT -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stepPx = 2.dp.toPx().coerceAtLeast(2f)
+                    val strokePx = 1.dp.toPx().coerceAtLeast(1f)
+                    var y = 0f
+                    while (y < size.height) {
+                        drawLine(
+                            color = Color(0x4D000000),
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = strokePx
+                        )
+                        y += stepPx
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(dividerColor)
+                )
+            }
+
+            KaijuThemeMode.HEISEI_SHIN -> {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(HEISEI_RULE_RED)
+                )
+            }
+
+            KaijuThemeMode.PIXEL_8BIT -> {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stepPx = 3.dp.toPx().coerceAtLeast(3f)
+                    val strokePx = 1f
+                    val gridColor = Color(0x2E0F380F)
+                    var x = 0f
+                    while (x < size.width) {
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = strokePx
+                        )
+                        x += stepPx
+                    }
+                    var y = 0f
+                    while (y < size.height) {
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = strokePx
+                        )
+                        y += stepPx
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(dividerColor)
+                )
+            }
+        }
+    }
+}
+
+private fun buildRetroFeedColorFilter(mode: KaijuThemeMode): ColorFilter {
+    return when (mode) {
+        KaijuThemeMode.SHOWA_CRT -> buildLuminanceTintColorFilter(
+            lowColor = Color(0xFF000000),
+            highColor = Color(0xFF33FF33),
+            contrast = 1.35f
+        )
+
+        KaijuThemeMode.HEISEI_SHIN -> buildLuminanceTintColorFilter(
+            lowColor = Color(0xFF0A0A0A),
+            highColor = Color(0xFFF2F2F2),
+            contrast = 1.40f
+        )
+
+        KaijuThemeMode.PIXEL_8BIT -> buildLuminanceTintColorFilter(
+            lowColor = Color(0xFF0F380F),
+            highColor = Color(0xFF9BBC0F),
+            contrast = 1.45f
+        )
+    }
+}
+
+private fun buildLuminanceTintColorFilter(
+    lowColor: Color,
+    highColor: Color,
+    contrast: Float
+): ColorFilter {
+    val lr = 0.2126f
+    val lg = 0.7152f
+    val lb = 0.0722f
+    val dr = (highColor.red - lowColor.red) * contrast
+    val dg = (highColor.green - lowColor.green) * contrast
+    val db = (highColor.blue - lowColor.blue) * contrast
+    val bias = 0.5f * (1f - contrast)
+    val offsetR = (lowColor.red + (highColor.red - lowColor.red) * bias) * 255f
+    val offsetG = (lowColor.green + (highColor.green - lowColor.green) * bias) * 255f
+    val offsetB = (lowColor.blue + (highColor.blue - lowColor.blue) * bias) * 255f
+    val matrix = ColorMatrix(
+        floatArrayOf(
+            lr * dr, lg * dr, lb * dr, 0f, offsetR,
+            lr * dg, lg * dg, lb * dg, 0f, offsetG,
+            lr * db, lg * db, lb * db, 0f, offsetB,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    return ColorFilter.colorMatrix(matrix)
 }
 
 private fun openGoogleFeed(context: Context) {

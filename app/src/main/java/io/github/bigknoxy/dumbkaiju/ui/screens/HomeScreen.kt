@@ -228,7 +228,7 @@ fun HomeScreen(
 
     val currentSwipeDownEnabled by rememberUpdatedState(uiState.settings.gestureSwipeDownNotifications)
     val currentSwipeUpEnabled by rememberUpdatedState(uiState.settings.gestureSwipeUpApps)
-    val currentSwipeLeftEnabled by rememberUpdatedState(uiState.settings.gestureSwipeLeftFeed)
+    val currentSwipeRightEnabled by rememberUpdatedState(uiState.settings.gestureSwipeLeftFeed)
     val currentOnOpenDrawer by rememberUpdatedState(onOpenDrawer)
     val currentOnOpenIntelFeed by rememberUpdatedState(onOpenIntelFeed)
 
@@ -259,7 +259,7 @@ fun HomeScreen(
                                 currentOnOpenDrawer()
                             }
                         } else if (absX > absY && absX >= thresholdPx) {
-                            if (totalDragX < 0f && currentSwipeLeftEnabled) {
+                            if (totalDragX > 0f && currentSwipeRightEnabled) {
                                 currentOnOpenIntelFeed()
                             }
                         }

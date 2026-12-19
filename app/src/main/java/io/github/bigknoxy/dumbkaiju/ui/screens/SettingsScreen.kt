@@ -360,7 +360,7 @@ fun SettingsScreen(
                         }
                     )
                     GestureToggleRow(
-                        title = "SWIPE LEFT -> INTEL FEED",
+                        title = "SWIPE RIGHT -> INTEL FEED",
                         subtitle = "OPEN KAIJU-THEMED NEWS WIRE",
                         enabled = settings.gestureSwipeLeftFeed,
                         onToggle = {
