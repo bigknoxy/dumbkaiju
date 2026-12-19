@@ -1,6 +1,7 @@
 package io.github.bigknoxy.dumbkaiju.ui.screens
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -21,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -90,6 +94,7 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -101,6 +106,7 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onOpenInsights: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenIntelFeed: () -> Unit,
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -220,9 +226,52 @@ fun HomeScreen(
         }
     }
 
+    val currentSwipeDownEnabled by rememberUpdatedState(uiState.settings.gestureSwipeDownNotifications)
+    val currentSwipeUpEnabled by rememberUpdatedState(uiState.settings.gestureSwipeUpApps)
+    val currentSwipeLeftEnabled by rememberUpdatedState(uiState.settings.gestureSwipeLeftFeed)
+    val currentOnOpenDrawer by rememberUpdatedState(onOpenDrawer)
+    val currentOnOpenIntelFeed by rememberUpdatedState(onOpenIntelFeed)
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                val thresholdPx = 80.dp.toPx()
+                var totalDragX = 0f
+                var totalDragY = 0f
+
+                detectDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDragCancel = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDragEnd = {
+                        val absX = abs(totalDragX)
+                        val absY = abs(totalDragY)
+                        if (absY > absX && absY >= thresholdPx) {
+                            if (totalDragY > 0f && currentSwipeDownEnabled) {
+                                expandNotificationShade(context)
+                            } else if (totalDragY < 0f && currentSwipeUpEnabled) {
+                                currentOnOpenDrawer()
+                            }
+                        } else if (absX > absY && absX >= thresholdPx) {
+                            if (totalDragX < 0f && currentSwipeLeftEnabled) {
+                                currentOnOpenIntelFeed()
+                            }
+                        }
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDrag = { _, dragAmount ->
+                        totalDragX += dragAmount.x
+                        totalDragY += dragAmount.y
+                    }
+                )
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -1197,3 +1246,13 @@ private fun readNetworkLabel(context: Context): String = runCatching {
         else -> "OFFLINE"
     }
 }.getOrDefault("OFFLINE")
+
+@SuppressLint("WrongConstant", "PrivateApi")
+private fun expandNotificationShade(context: Context) {
+    runCatching {
+        val statusBarService = context.getSystemService("statusbar") ?: return@runCatching
+        val statusBarManager = Class.forName("android.app.StatusBarManager")
+        val expandMethod = statusBarManager.getMethod("expandNotificationsPanel")
+        expandMethod.invoke(statusBarService)
+    }
+}

@@ -31,6 +31,7 @@ import io.github.bigknoxy.dumbkaiju.ui.components.PauseCodeDialog
 import io.github.bigknoxy.dumbkaiju.ui.screens.AppDrawerScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.HomeScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.InsightsScreen
+import io.github.bigknoxy.dumbkaiju.ui.screens.IntelFeedScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.SettingsScreen
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuTheme
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -168,6 +169,7 @@ private fun DumbKaijuApp(
                         onOpenDrawer = { viewModel.navigateTo(LauncherScreen.DRAWER) },
                         onOpenInsights = { viewModel.navigateTo(LauncherScreen.INSIGHTS) },
                         onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },
+                        onOpenIntelFeed = { viewModel.navigateTo(LauncherScreen.INTEL_FEED) },
                         onMediaPrevious = viewModel::dispatchMediaPrevious,
                         onMediaPlayPause = viewModel::dispatchMediaPlayPause,
                         onMediaNext = viewModel::dispatchMediaNext,
@@ -211,6 +213,9 @@ private fun DumbKaijuApp(
                         onToggleRoarSound = viewModel::setRoarSoundEnabled,
                         onToggleWeatherCard = viewModel::setShowWeatherCard,
                         onToggleCalendarCard = viewModel::setShowCalendarCard,
+                        onToggleGestureSwipeDownNotifications = viewModel::setGestureSwipeDownNotifications,
+                        onToggleGestureSwipeUpApps = viewModel::setGestureSwipeUpApps,
+                        onToggleGestureSwipeLeftFeed = viewModel::setGestureSwipeLeftFeed,
                         onSelectEssentialAppsViewMode = viewModel::setEssentialAppsViewMode,
                         onSelectDefaultMusicApp = viewModel::setDefaultMusicPackage,
                         onOpenDndPolicySettings = onOpenDndPolicySettings,
@@ -224,6 +229,14 @@ private fun DumbKaijuApp(
                         onToggleAppInFolder = viewModel::toggleAppInFolder,
                         onCheckForUpdates = viewModel::checkForUpdatesManual,
                         onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate
+                    )
+                }
+
+                LauncherScreen.INTEL_FEED -> {
+                    IntelFeedScreen(
+                        intelFeedState = uiState.intelFeedState,
+                        onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
+                        onRefresh = { viewModel.refreshIntelFeed(forceRefresh = true) }
                     )
                 }
             }

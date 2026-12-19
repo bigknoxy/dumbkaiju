@@ -49,6 +49,9 @@ data class LauncherSettings(
     val showWeatherCard: Boolean = true,
     val showCalendarCard: Boolean = true,
     val essentialAppsViewMode: EssentialAppsViewMode = EssentialAppsViewMode.LIST,
+    val gestureSwipeDownNotifications: Boolean = true,
+    val gestureSwipeUpApps: Boolean = true,
+    val gestureSwipeLeftFeed: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
     val latestAvailableVersion: String = "",
     val latestApkUrl: String = ""
@@ -80,6 +83,9 @@ class LauncherPreferences(private val context: Context) {
         val SHOW_WEATHER_CARD = booleanPreferencesKey("show_weather_card")
         val SHOW_CALENDAR_CARD = booleanPreferencesKey("show_calendar_card")
         val ESSENTIAL_APPS_VIEW_MODE = stringPreferencesKey("essential_apps_view_mode")
+        val GESTURE_SWIPE_DOWN_NOTIFICATIONS = booleanPreferencesKey("gesture_swipe_down_notifications")
+        val GESTURE_SWIPE_UP_APPS = booleanPreferencesKey("gesture_swipe_up_apps")
+        val GESTURE_SWIPE_LEFT_FEED = booleanPreferencesKey("gesture_swipe_left_feed")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
         val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
@@ -117,6 +123,9 @@ class LauncherPreferences(private val context: Context) {
             showWeatherCard = prefs[Keys.SHOW_WEATHER_CARD] ?: true,
             showCalendarCard = prefs[Keys.SHOW_CALENDAR_CARD] ?: true,
             essentialAppsViewMode = essentialAppsViewMode,
+            gestureSwipeDownNotifications = prefs[Keys.GESTURE_SWIPE_DOWN_NOTIFICATIONS] ?: true,
+            gestureSwipeUpApps = prefs[Keys.GESTURE_SWIPE_UP_APPS] ?: true,
+            gestureSwipeLeftFeed = prefs[Keys.GESTURE_SWIPE_LEFT_FEED] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
             latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: ""
@@ -311,6 +320,24 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setEssentialAppsViewMode(mode: EssentialAppsViewMode) {
         context.dataStore.edit { prefs ->
             prefs[Keys.ESSENTIAL_APPS_VIEW_MODE] = mode.name
+        }
+    }
+
+    suspend fun setGestureSwipeDownNotifications(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GESTURE_SWIPE_DOWN_NOTIFICATIONS] = enabled
+        }
+    }
+
+    suspend fun setGestureSwipeUpApps(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GESTURE_SWIPE_UP_APPS] = enabled
+        }
+    }
+
+    suspend fun setGestureSwipeLeftFeed(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.GESTURE_SWIPE_LEFT_FEED] = enabled
         }
     }
 

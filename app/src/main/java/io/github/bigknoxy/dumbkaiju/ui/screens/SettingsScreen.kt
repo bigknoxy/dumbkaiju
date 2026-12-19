@@ -70,6 +70,9 @@ fun SettingsScreen(
     onToggleRoarSound: (Boolean) -> Unit,
     onToggleWeatherCard: (Boolean) -> Unit,
     onToggleCalendarCard: (Boolean) -> Unit,
+    onToggleGestureSwipeDownNotifications: (Boolean) -> Unit,
+    onToggleGestureSwipeUpApps: (Boolean) -> Unit,
+    onToggleGestureSwipeLeftFeed: (Boolean) -> Unit,
     onSelectEssentialAppsViewMode: (EssentialAppsViewMode) -> Unit,
     onSelectDefaultMusicApp: (String) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
@@ -326,6 +329,44 @@ fun SettingsScreen(
                             accent = settings.showCalendarCard
                         )
                     }
+                }
+            }
+
+            // Home Gestures
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "GESTURES",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    GestureToggleRow(
+                        title = "SWIPE DOWN -> NOTIFICATIONS",
+                        subtitle = "EXPAND SYSTEM NOTIFICATION SHADE",
+                        enabled = settings.gestureSwipeDownNotifications,
+                        onToggle = {
+                            onToggleGestureSwipeDownNotifications(!settings.gestureSwipeDownNotifications)
+                        }
+                    )
+                    GestureToggleRow(
+                        title = "SWIPE UP -> ALL APPS",
+                        subtitle = "OPEN COMPLETE APPLICATION DRAWER",
+                        enabled = settings.gestureSwipeUpApps,
+                        onToggle = {
+                            onToggleGestureSwipeUpApps(!settings.gestureSwipeUpApps)
+                        }
+                    )
+                    GestureToggleRow(
+                        title = "SWIPE LEFT -> INTEL FEED",
+                        subtitle = "OPEN KAIJU-THEMED NEWS WIRE",
+                        enabled = settings.gestureSwipeLeftFeed,
+                        onToggle = {
+                            onToggleGestureSwipeLeftFeed(!settings.gestureSwipeLeftFeed)
+                        }
+                    )
                 }
             }
 
@@ -1097,4 +1138,42 @@ private fun isHoldingHomeRole(context: android.content.Context): Boolean {
     val roleManager = context.getSystemService(RoleManager::class.java) ?: return false
     return roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
         roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+}
+
+@Composable
+private fun GestureToggleRow(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.primary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.muted
+            )
+        }
+        KaijuButton(
+            label = if (enabled) "[ON]" else "[OFF]",
+            onClick = onToggle,
+            filled = enabled,
+            accent = enabled
+        )
+    }
 }
