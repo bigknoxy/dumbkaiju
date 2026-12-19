@@ -1,16 +1,17 @@
 package io.github.bigknoxy.dumbkaiju.data
 
+import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
-import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -33,6 +34,19 @@ sealed interface DownloadInstallResult {
     data class Error(val message: String) : DownloadInstallResult
 }
 
+enum class UpdateDownloadStatus {
+    PENDING,
+    RUNNING,
+    SUCCESSFUL,
+    FAILED
+}
+
+data class UpdateDownloadState(
+    val status: UpdateDownloadStatus,
+    val progressPercent: Int,
+    val errorMessage: String? = null
+)
+
 object AppUpdater {
 
     private const val LATEST_RELEASE_URL =
@@ -41,7 +55,11 @@ object AppUpdater {
     private const val GITHUB_ACCEPT = "application/vnd.github+json"
     private const val PHONE_APK_PREFIX = "dumbkaiju-phone-"
     private const val APK_EXTENSION = ".apk"
-    private const val MAX_REDIRECTS = 5
+
+    private const val PREFS_NAME = "dumbkaiju_updater"
+    private const val KEY_ACTIVE_DOWNLOAD_ID = "active_download_id"
+    private const val NO_DOWNLOAD_ID = -1L
+    const val UPDATE_APK_FILENAME = "dumbkaiju-update.apk"
 
     const val CHECK_THROTTLE_MILLIS: Long = 6L * 60L * 60L * 1000L
 
@@ -150,115 +168,165 @@ object AppUpdater {
         }
     }
 
-    suspend fun downloadAndInstallUpdate(
-        context: Context,
-        apkUrl: String,
-        onProgress: (Int) -> Unit
-    ): DownloadInstallResult = withContext(Dispatchers.IO) {
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        val apkFile = File(updatesDir, "dumbkaiju-update.apk")
-        val tempFile = File(updatesDir, "dumbkaiju-update.apk.tmp")
+    private fun updaterPrefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-        var connection: HttpURLConnection? = null
-        try {
-            connection = openFollowingRedirects(apkUrl)
-            val status = connection.responseCode
-            if (status !in 200..299) {
-                return@withContext DownloadInstallResult.Error("HTTP $status")
-            }
+    fun getUpdateApkFile(context: Context): File? {
+        val downloadsDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return null
+        return File(downloadsDir, UPDATE_APK_FILENAME)
+    }
 
-            val totalBytes = connection.contentLengthLong
-            var downloadedBytes = 0L
-            var lastReportedPercent = -1
+    fun getActiveDownloadId(context: Context): Long =
+        updaterPrefs(context).getLong(KEY_ACTIVE_DOWNLOAD_ID, NO_DOWNLOAD_ID)
 
-            connection.inputStream.use { input ->
-                FileOutputStream(tempFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        downloadedBytes += read
-                        if (totalBytes > 0L) {
-                            val percent = ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                            if (percent != lastReportedPercent) {
-                                lastReportedPercent = percent
-                                withContext(Dispatchers.Main) {
-                                    onProgress(percent)
-                                }
-                            }
-                        }
-                    }
-                    output.fd.sync()
-                }
-            }
-
-            if (apkFile.exists()) {
-                apkFile.delete()
-            }
-            if (!tempFile.renameTo(apkFile)) {
-                tempFile.copyTo(apkFile, overwrite = true)
-                tempFile.delete()
-            }
-
-            withContext(Dispatchers.Main) {
-                onProgress(100)
-                if (!context.packageManager.canRequestPackageInstalls()) {
-                    val settingsIntent = Intent(
-                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                        Uri.parse("package:${context.packageName}")
-                    ).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    }
-                    context.startActivity(settingsIntent)
-                    DownloadInstallResult.PermissionRequired
-                } else {
-                    val apkUri = FileProvider.getUriForFile(
-                        context,
-                        "${context.packageName}.fileprovider",
-                        apkFile
-                    )
-                    val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(apkUri, "application/vnd.android.package-archive")
-                        addFlags(
-                            Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                                Intent.FLAG_ACTIVITY_NEW_TASK
-                        )
-                    }
-                    context.startActivity(installIntent)
-                    DownloadInstallResult.InstallerLaunched
-                }
-            }
-        } catch (e: Exception) {
-            tempFile.delete()
-            DownloadInstallResult.Error(e.message?.uppercase()?.take(40) ?: "DOWNLOAD ERROR")
-        } finally {
-            connection?.disconnect()
+    fun clearActiveDownloadId(context: Context) {
+        synchronized(this) {
+            updaterPrefs(context).edit().remove(KEY_ACTIVE_DOWNLOAD_ID).apply()
         }
     }
 
-    private fun openFollowingRedirects(startUrl: String): HttpURLConnection {
-        var currentUrl = startUrl
-        repeat(MAX_REDIRECTS) {
-            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 15_000
-                readTimeout = 60_000
-                instanceFollowRedirects = false
-                setRequestProperty("User-Agent", USER_AGENT)
+    /**
+     * Atomically verifies [downloadId] is the active download and clears it so only one
+     * caller (receiver or ViewModel) launches the installer or handles completion.
+     */
+    fun consumeActiveDownloadIdIfMatches(context: Context, downloadId: Long): Boolean {
+        if (downloadId <= 0L) return false
+        synchronized(this) {
+            val prefs = updaterPrefs(context)
+            if (prefs.getLong(KEY_ACTIVE_DOWNLOAD_ID, NO_DOWNLOAD_ID) != downloadId) {
+                return false
             }
-            val code = conn.responseCode
-            if (code in 300..399) {
-                val location = conn.getHeaderField("Location")
-                conn.disconnect()
-                if (location.isNullOrBlank()) {
-                    throw IllegalStateException("REDIRECT WITHOUT LOCATION")
-                }
-                currentUrl = URL(URL(currentUrl), location).toString()
-            } else {
-                return conn
-            }
+            prefs.edit().remove(KEY_ACTIVE_DOWNLOAD_ID).apply()
+            return true
         }
-        throw IllegalStateException("TOO MANY REDIRECTS")
+    }
+
+    fun enqueueUpdateDownload(context: Context, apkUrl: String): Long? {
+        val manager = context.getSystemService(DownloadManager::class.java) ?: return null
+        val staleApk = getUpdateApkFile(context) ?: return null
+        if (staleApk.exists()) {
+            staleApk.delete()
+        }
+
+        val request = DownloadManager.Request(Uri.parse(apkUrl)).apply {
+            setTitle("DumbKaiju Update")
+            setDescription("Downloading latest DumbKaiju APK")
+            setMimeType("application/vnd.android.package-archive")
+            setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            setAllowedOverMetered(true)
+            setAllowedOverRoaming(true)
+            setDestinationInExternalFilesDir(
+                context,
+                Environment.DIRECTORY_DOWNLOADS,
+                UPDATE_APK_FILENAME
+            )
+        }
+
+        val downloadId = manager.enqueue(request)
+        synchronized(this) {
+            updaterPrefs(context).edit().putLong(KEY_ACTIVE_DOWNLOAD_ID, downloadId).apply()
+        }
+        return downloadId
+    }
+
+    fun queryDownloadStatus(context: Context, downloadId: Long): UpdateDownloadState {
+        if (downloadId <= 0L) {
+            return UpdateDownloadState(UpdateDownloadStatus.FAILED, 0, "INVALID DOWNLOAD ID")
+        }
+        val manager = context.getSystemService(DownloadManager::class.java)
+            ?: return UpdateDownloadState(UpdateDownloadStatus.FAILED, 0, "DOWNLOAD MANAGER UNAVAILABLE")
+
+        val query = DownloadManager.Query().setFilterById(downloadId)
+        manager.query(query)?.use { cursor ->
+            if (!cursor.moveToFirst()) {
+                return UpdateDownloadState(UpdateDownloadStatus.FAILED, 0, "DOWNLOAD REMOVED")
+            }
+
+            val statusCol = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+            val downloadedCol = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val totalCol = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val reasonCol = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+
+            val rawStatus = if (statusCol >= 0) cursor.getInt(statusCol) else DownloadManager.STATUS_FAILED
+            val bytesDownloaded = if (downloadedCol >= 0) cursor.getLong(downloadedCol) else 0L
+            val bytesTotal = if (totalCol >= 0) cursor.getLong(totalCol) else -1L
+            val reason = if (reasonCol >= 0) cursor.getInt(reasonCol) else 0
+
+            val progressPercent = when {
+                rawStatus == DownloadManager.STATUS_SUCCESSFUL -> 100
+                bytesTotal > 0L -> ((bytesDownloaded * 100L) / bytesTotal).toInt().coerceIn(0, 100)
+                else -> 0
+            }
+
+            val status = when (rawStatus) {
+                DownloadManager.STATUS_PENDING,
+                DownloadManager.STATUS_PAUSED -> UpdateDownloadStatus.PENDING
+                DownloadManager.STATUS_RUNNING -> UpdateDownloadStatus.RUNNING
+                DownloadManager.STATUS_SUCCESSFUL -> UpdateDownloadStatus.SUCCESSFUL
+                else -> UpdateDownloadStatus.FAILED
+            }
+
+            val errorMessage = if (status == UpdateDownloadStatus.FAILED) {
+                formatDownloadError(reason)
+            } else {
+                null
+            }
+
+            return UpdateDownloadState(
+                status = status,
+                progressPercent = progressPercent,
+                errorMessage = errorMessage
+            )
+        }
+
+        return UpdateDownloadState(UpdateDownloadStatus.FAILED, 0, "QUERY FAILED")
+    }
+
+    fun launchApkInstaller(context: Context, apkFile: File): DownloadInstallResult {
+        if (!apkFile.exists()) {
+            return DownloadInstallResult.Error("APK FILE MISSING")
+        }
+        return try {
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(settingsIntent)
+                DownloadInstallResult.PermissionRequired
+            } else {
+                val apkUri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    apkFile
+                )
+                val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(apkUri, "application/vnd.android.package-archive")
+                    addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_ACTIVITY_NEW_TASK
+                    )
+                }
+                context.startActivity(installIntent)
+                DownloadInstallResult.InstallerLaunched
+            }
+        } catch (e: Exception) {
+            DownloadInstallResult.Error(e.message?.uppercase()?.take(40) ?: "INSTALL ERROR")
+        }
+    }
+
+    private fun formatDownloadError(reason: Int): String = when (reason) {
+        in 400..599 -> "HTTP $reason"
+        DownloadManager.ERROR_FILE_ERROR -> "FILE ERROR"
+        DownloadManager.ERROR_UNHANDLED_HTTP_CODE -> "UNHANDLED HTTP CODE"
+        DownloadManager.ERROR_HTTP_DATA_ERROR -> "HTTP DATA ERROR"
+        DownloadManager.ERROR_TOO_MANY_REDIRECTS -> "TOO MANY REDIRECTS"
+        DownloadManager.ERROR_INSUFFICIENT_SPACE -> "INSUFFICIENT SPACE"
+        DownloadManager.ERROR_DEVICE_NOT_FOUND -> "STORAGE NOT FOUND"
+        DownloadManager.ERROR_CANNOT_RESUME -> "CANNOT RESUME"
+        DownloadManager.ERROR_FILE_ALREADY_EXISTS -> "FILE ALREADY EXISTS"
+        else -> "DOWNLOAD FAILED"
     }
 }
