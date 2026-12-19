@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
 
@@ -49,7 +50,8 @@ fun KaijuButton(
     modifier: Modifier = Modifier,
     filled: Boolean = false,
     accent: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    horizontalPadding: Dp = 12.dp
 ) {
     val palette = LocalKaijuPalette.current
     val borderColor = when {
@@ -75,7 +77,7 @@ fun KaijuButton(
             .background(bgColor)
             .border(width = palette.borderWidthDp.dp, color = borderColor)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = horizontalPadding, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(

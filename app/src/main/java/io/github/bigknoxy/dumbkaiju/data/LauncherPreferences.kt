@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dumbkaiju_prefs")
@@ -29,6 +30,12 @@ data class AppFolder(
     val id: String,
     val name: String,
     val packageNames: List<String> = emptyList()
+)
+
+data class ChecklistItem(
+    val id: String,
+    val text: String,
+    val done: Boolean = false
 )
 
 data class LauncherSettings(
@@ -54,12 +61,34 @@ data class LauncherSettings(
     val gestureSwipeLeftFeed: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
     val latestAvailableVersion: String = "",
-    val latestApkUrl: String = ""
+    val latestApkUrl: String = "",
+    val lockScreenEnabled: Boolean = false,
+    val lockPluginGuardian: Boolean = true,
+    val lockPluginWeather: Boolean = true,
+    val lockPluginCalendar: Boolean = true,
+    val lockPluginStatus: Boolean = true,
+    val pluginChecklistEnabled: Boolean = true,
+    val pluginCountdownEnabled: Boolean = true,
+    val pluginTimerEnabled: Boolean = true,
+    val pluginArcadeEnabled: Boolean = true,
+    val checklistItemsJson: String = "[]",
+    val countdownLabel: String = DEFAULT_COUNTDOWN_LABEL,
+    val countdownTargetEpochDay: Long = defaultCountdownTargetEpochDay(),
+    val arcadeHighScore: Int = 0
 ) {
+    val checklistItems: List<ChecklistItem>
+        get() = parseChecklistItemsJson(checklistItemsJson)
+
+    val hasAnyPluginEnabled: Boolean
+        get() = pluginChecklistEnabled || pluginCountdownEnabled || pluginTimerEnabled || pluginArcadeEnabled
+
     companion object {
         const val DEFAULT_PAUSE_CODE = "1954"
+        const val DEFAULT_COUNTDOWN_LABEL = "NEXT MISSION"
         const val MAX_ESSENTIAL_SLOTS = 12
         val VALID_CODE_LENGTHS = listOf(4, 6, 8)
+
+        fun defaultCountdownTargetEpochDay(): Long = LocalDate.now().toEpochDay() + 7L
     }
 }
 
@@ -89,6 +118,19 @@ class LauncherPreferences(private val context: Context) {
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
         val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
+        val LOCK_SCREEN_ENABLED = booleanPreferencesKey("lock_screen_enabled")
+        val LOCK_PLUGIN_GUARDIAN = booleanPreferencesKey("lock_plugin_guardian")
+        val LOCK_PLUGIN_WEATHER = booleanPreferencesKey("lock_plugin_weather")
+        val LOCK_PLUGIN_CALENDAR = booleanPreferencesKey("lock_plugin_calendar")
+        val LOCK_PLUGIN_STATUS = booleanPreferencesKey("lock_plugin_status")
+        val PLUGIN_CHECKLIST_ENABLED = booleanPreferencesKey("plugin_checklist_enabled")
+        val PLUGIN_COUNTDOWN_ENABLED = booleanPreferencesKey("plugin_countdown_enabled")
+        val PLUGIN_TIMER_ENABLED = booleanPreferencesKey("plugin_timer_enabled")
+        val PLUGIN_ARCADE_ENABLED = booleanPreferencesKey("plugin_arcade_enabled")
+        val CHECKLIST_ITEMS_JSON = stringPreferencesKey("checklist_items_json")
+        val COUNTDOWN_LABEL = stringPreferencesKey("countdown_label")
+        val COUNTDOWN_TARGET_EPOCH_DAY = longPreferencesKey("countdown_target_epoch_day")
+        val ARCADE_HIGH_SCORE = intPreferencesKey("arcade_high_score")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
@@ -128,7 +170,21 @@ class LauncherPreferences(private val context: Context) {
             gestureSwipeLeftFeed = prefs[Keys.GESTURE_SWIPE_LEFT_FEED] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
-            latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: ""
+            latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: "",
+            lockScreenEnabled = prefs[Keys.LOCK_SCREEN_ENABLED] ?: false,
+            lockPluginGuardian = prefs[Keys.LOCK_PLUGIN_GUARDIAN] ?: true,
+            lockPluginWeather = prefs[Keys.LOCK_PLUGIN_WEATHER] ?: true,
+            lockPluginCalendar = prefs[Keys.LOCK_PLUGIN_CALENDAR] ?: true,
+            lockPluginStatus = prefs[Keys.LOCK_PLUGIN_STATUS] ?: true,
+            pluginChecklistEnabled = prefs[Keys.PLUGIN_CHECKLIST_ENABLED] ?: true,
+            pluginCountdownEnabled = prefs[Keys.PLUGIN_COUNTDOWN_ENABLED] ?: true,
+            pluginTimerEnabled = prefs[Keys.PLUGIN_TIMER_ENABLED] ?: true,
+            pluginArcadeEnabled = prefs[Keys.PLUGIN_ARCADE_ENABLED] ?: true,
+            checklistItemsJson = prefs[Keys.CHECKLIST_ITEMS_JSON] ?: "[]",
+            countdownLabel = prefs[Keys.COUNTDOWN_LABEL] ?: LauncherSettings.DEFAULT_COUNTDOWN_LABEL,
+            countdownTargetEpochDay = prefs[Keys.COUNTDOWN_TARGET_EPOCH_DAY]
+                ?: LauncherSettings.defaultCountdownTargetEpochDay(),
+            arcadeHighScore = prefs[Keys.ARCADE_HIGH_SCORE] ?: 0
         )
     }
 
@@ -353,6 +409,105 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setLockScreenEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCK_SCREEN_ENABLED] = enabled }
+    }
+
+    suspend fun setLockPluginGuardian(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCK_PLUGIN_GUARDIAN] = enabled }
+    }
+
+    suspend fun setLockPluginWeather(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCK_PLUGIN_WEATHER] = enabled }
+    }
+
+    suspend fun setLockPluginCalendar(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCK_PLUGIN_CALENDAR] = enabled }
+    }
+
+    suspend fun setLockPluginStatus(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.LOCK_PLUGIN_STATUS] = enabled }
+    }
+
+    suspend fun setPluginChecklistEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PLUGIN_CHECKLIST_ENABLED] = enabled }
+    }
+
+    suspend fun setPluginCountdownEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PLUGIN_COUNTDOWN_ENABLED] = enabled }
+    }
+
+    suspend fun setPluginTimerEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PLUGIN_TIMER_ENABLED] = enabled }
+    }
+
+    suspend fun setPluginArcadeEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PLUGIN_ARCADE_ENABLED] = enabled }
+    }
+
+    suspend fun addChecklistItem(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = parseChecklistItemsJson(prefs[Keys.CHECKLIST_ITEMS_JSON]).toMutableList()
+            current.add(
+                ChecklistItem(
+                    id = UUID.randomUUID().toString(),
+                    text = trimmed,
+                    done = false
+                )
+            )
+            prefs[Keys.CHECKLIST_ITEMS_JSON] = serializeChecklistItemsJson(current)
+        }
+    }
+
+    suspend fun toggleChecklistItem(id: String) {
+        context.dataStore.edit { prefs ->
+            val updated = parseChecklistItemsJson(prefs[Keys.CHECKLIST_ITEMS_JSON]).map { item ->
+                if (item.id == id) item.copy(done = !item.done) else item
+            }
+            prefs[Keys.CHECKLIST_ITEMS_JSON] = serializeChecklistItemsJson(updated)
+        }
+    }
+
+    suspend fun deleteChecklistItem(id: String) {
+        context.dataStore.edit { prefs ->
+            val updated = parseChecklistItemsJson(prefs[Keys.CHECKLIST_ITEMS_JSON])
+                .filterNot { it.id == id }
+            prefs[Keys.CHECKLIST_ITEMS_JSON] = serializeChecklistItemsJson(updated)
+        }
+    }
+
+    suspend fun setCountdownLabel(label: String) {
+        val clean = label.trim().ifEmpty { LauncherSettings.DEFAULT_COUNTDOWN_LABEL }
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COUNTDOWN_LABEL] = clean
+        }
+    }
+
+    suspend fun shiftCountdownTargetDays(deltaDays: Long) {
+        context.dataStore.edit { prefs ->
+            val base = prefs[Keys.COUNTDOWN_TARGET_EPOCH_DAY]
+                ?: LauncherSettings.defaultCountdownTargetEpochDay()
+            prefs[Keys.COUNTDOWN_TARGET_EPOCH_DAY] = base + deltaDays
+        }
+    }
+
+    suspend fun setCountdownTargetEpochDay(epochDay: Long) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.COUNTDOWN_TARGET_EPOCH_DAY] = epochDay
+        }
+    }
+
+    suspend fun updateArcadeHighScore(score: Int) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.ARCADE_HIGH_SCORE] ?: 0
+            if (score > current) {
+                prefs[Keys.ARCADE_HIGH_SCORE] = score
+            }
+        }
+    }
+
     private fun normalizeCode(code: String, targetLength: Int): String {
         val digits = code.filter { it.isDigit() }.ifEmpty { LauncherSettings.DEFAULT_PAUSE_CODE }
         return when {
@@ -406,4 +561,33 @@ class LauncherPreferences(private val context: Context) {
         }
         return array.toString()
     }
+}
+
+fun parseChecklistItemsJson(raw: String?): List<ChecklistItem> {
+    if (raw.isNullOrBlank()) return emptyList()
+    return runCatching {
+        val array = JSONArray(raw)
+        buildList {
+            for (i in 0 until array.length()) {
+                val obj = array.optJSONObject(i) ?: continue
+                val id = obj.optString("id").trim()
+                val text = obj.optString("text").trim()
+                if (id.isEmpty() || text.isEmpty()) continue
+                add(ChecklistItem(id = id, text = text, done = obj.optBoolean("done", false)))
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+fun serializeChecklistItemsJson(items: List<ChecklistItem>): String {
+    val array = JSONArray()
+    items.forEach { item ->
+        val obj = JSONObject().apply {
+            put("id", item.id)
+            put("text", item.text)
+            put("done", item.done)
+        }
+        array.put(obj)
+    }
+    return array.toString()
 }

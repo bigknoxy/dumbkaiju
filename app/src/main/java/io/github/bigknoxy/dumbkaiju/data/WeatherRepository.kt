@@ -29,7 +29,10 @@ data class WeatherData(
     val todayHighF: Int,
     val todayLowF: Int,
     val extendedDays: List<ForecastDay>,
-    val usingDefaultLocation: Boolean
+    val usingDefaultLocation: Boolean,
+    val feelsLikeF: Int? = null,
+    val windSpeedMph: Int? = null,
+    val precipProbPct: Int? = null
 )
 
 sealed interface WeatherUiState {
@@ -40,18 +43,14 @@ sealed interface WeatherUiState {
 
 class WeatherRepository(private val context: Context) {
 
-    private var cachedWeather: WeatherData? = null
-    private var cachedAtMs: Long = 0L
-    private var cachedUsedDefaultLocation: Boolean = true
-
     suspend fun getWeather(forceRefresh: Boolean = false): WeatherUiState = withContext(Dispatchers.IO) {
         val (lat, lon, usingDefault) = resolveCoordinates()
         val now = System.currentTimeMillis()
-        val cached = cachedWeather
+        val cached = sharedCachedWeather
         if (!forceRefresh &&
             cached != null &&
-            (now - cachedAtMs) < CACHE_TTL_MS &&
-            cachedUsedDefaultLocation == usingDefault
+            (now - sharedCachedAtMs) < CACHE_TTL_MS &&
+            sharedCachedUsedDefault == usingDefault
         ) {
             return@withContext WeatherUiState.Ready(cached)
         }
@@ -59,9 +58,9 @@ class WeatherRepository(private val context: Context) {
         val urlString =
             "https://api.open-meteo.com/v1/forecast" +
                 "?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code" +
+                "&current=temperature_2m,weather_code,apparent_temperature,wind_speed_10m,precipitation_probability" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min" +
-                "&temperature_unit=fahrenheit&forecast_days=4&timezone=auto"
+                "&temperature_unit=fahrenheit&wind_speed_unit=mph&forecast_days=4&timezone=auto"
 
         var connection: HttpURLConnection? = null
         try {
@@ -80,9 +79,9 @@ class WeatherRepository(private val context: Context) {
 
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val parsed = parseWeatherResponse(body, usingDefault)
-            cachedWeather = parsed
-            cachedAtMs = System.currentTimeMillis()
-            cachedUsedDefaultLocation = usingDefault
+            sharedCachedWeather = parsed
+            sharedCachedAtMs = System.currentTimeMillis()
+            sharedCachedUsedDefault = usingDefault
             WeatherUiState.Ready(parsed)
         } catch (e: Exception) {
             cached?.let { WeatherUiState.Ready(it) }
@@ -134,6 +133,9 @@ class WeatherRepository(private val context: Context) {
         val current = root.getJSONObject("current")
         val currentTempF = current.getDouble("temperature_2m").roundToInt()
         val currentCode = current.getInt("weather_code")
+        val feelsLikeF = current.optDoubleOrNull("apparent_temperature")?.roundToInt()
+        val windSpeedMph = current.optDoubleOrNull("wind_speed_10m")?.roundToInt()
+        val precipProbPct = current.optDoubleOrNull("precipitation_probability")?.roundToInt()
 
         val daily = root.getJSONObject("daily")
         val times = daily.getJSONArray("time")
@@ -173,8 +175,17 @@ class WeatherRepository(private val context: Context) {
             todayHighF = todayHighF,
             todayLowF = todayLowF,
             extendedDays = extended,
-            usingDefaultLocation = usingDefaultLocation
+            usingDefaultLocation = usingDefaultLocation,
+            feelsLikeF = feelsLikeF,
+            windSpeedMph = windSpeedMph,
+            precipProbPct = precipProbPct
         )
+    }
+
+    private fun JSONObject.optDoubleOrNull(key: String): Double? {
+        if (!has(key) || isNull(key)) return null
+        val value = optDouble(key, Double.NaN)
+        return if (value.isNaN()) null else value
     }
 
     companion object {
@@ -182,6 +193,15 @@ class WeatherRepository(private val context: Context) {
         private const val USER_AGENT = "DumbKaiju-Android"
         private const val DEFAULT_LATITUDE = 35.6762
         private const val DEFAULT_LONGITUDE = 139.6503
+
+        @Volatile
+        private var sharedCachedWeather: WeatherData? = null
+
+        @Volatile
+        private var sharedCachedAtMs: Long = 0L
+
+        @Volatile
+        private var sharedCachedUsedDefault: Boolean = true
 
         fun mapWmoCode(code: Int): String = when (code) {
             0 -> "CLEAR"

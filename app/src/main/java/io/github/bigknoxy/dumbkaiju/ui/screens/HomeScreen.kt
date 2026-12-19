@@ -78,6 +78,8 @@ import io.github.bigknoxy.dumbkaiju.data.AppIconCache
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
+import io.github.bigknoxy.dumbkaiju.data.readBatteryPercent
+import io.github.bigknoxy.dumbkaiju.data.readNetworkLabel
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.CalendarTelemetryCard
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
@@ -107,6 +109,7 @@ fun HomeScreen(
     onOpenInsights: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIntelFeed: () -> Unit,
+    onOpenPluginsHub: () -> Unit,
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -734,19 +737,41 @@ fun HomeScreen(
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (uiState.settings.hasAnyPluginEnabled) 6.dp else 8.dp)
                 ) {
-                    KaijuButton(
-                        label = "[APPS]",
-                        onClick = onOpenDrawer,
-                        accent = true,
-                        modifier = Modifier.weight(1.25f)
-                    )
-                    KaijuButton(
-                        label = "[SETTINGS]",
-                        onClick = onOpenSettings,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (uiState.settings.hasAnyPluginEnabled) {
+                        KaijuButton(
+                            label = "[APPS]",
+                            onClick = onOpenDrawer,
+                            accent = true,
+                            horizontalPadding = 6.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        KaijuButton(
+                            label = "[PLUGINS]",
+                            onClick = onOpenPluginsHub,
+                            horizontalPadding = 6.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        KaijuButton(
+                            label = "[SETTINGS]",
+                            onClick = onOpenSettings,
+                            horizontalPadding = 6.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        KaijuButton(
+                            label = "[APPS]",
+                            onClick = onOpenDrawer,
+                            accent = true,
+                            modifier = Modifier.weight(1.25f)
+                        )
+                        KaijuButton(
+                            label = "[SETTINGS]",
+                            onClick = onOpenSettings,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -1228,24 +1253,6 @@ private fun buildThemeIconColorFilter(palette: KaijuPalette): ColorFilter {
     )
     return ColorFilter.colorMatrix(matrix)
 }
-
-private fun readBatteryPercent(context: Context): Int {
-    val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
-    val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
-    return if (pct in 0..100) pct else 100
-}
-
-private fun readNetworkLabel(context: Context): String = runCatching {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        ?: return@runCatching "OFFLINE"
-    val activeNetwork = cm.activeNetwork ?: return@runCatching "OFFLINE"
-    val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return@runCatching "OFFLINE"
-    when {
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELL"
-        else -> "OFFLINE"
-    }
-}.getOrDefault("OFFLINE")
 
 @SuppressLint("WrongConstant", "PrivateApi")
 private fun expandNotificationShade(context: Context) {
