@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,6 +70,9 @@ fun SettingsScreen(
     onToggleRoarSound: (Boolean) -> Unit,
     onToggleWeatherCard: (Boolean) -> Unit,
     onToggleCalendarCard: (Boolean) -> Unit,
+    onToggleGestureSwipeDownNotifications: (Boolean) -> Unit,
+    onToggleGestureSwipeUpApps: (Boolean) -> Unit,
+    onToggleGestureSwipeLeftFeed: (Boolean) -> Unit,
     onSelectEssentialAppsViewMode: (EssentialAppsViewMode) -> Unit,
     onSelectDefaultMusicApp: (String) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
@@ -77,6 +81,9 @@ fun SettingsScreen(
     onSavePauseCode: (String) -> Unit,
     onToggleEssential: (String) -> Unit,
     onToggleRestricted: (String) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onToggleAppInFolder: (String, String) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
     modifier: Modifier = Modifier
@@ -90,6 +97,9 @@ fun SettingsScreen(
     }
     var codeError by remember { mutableStateOf<String?>(null) }
     var showAppListsDialog by remember { mutableStateOf(false) }
+    var folderNameDraft by remember { mutableStateOf("") }
+    var expandedFolderId by remember { mutableStateOf<String?>(null) }
+    var folderAppQuery by remember { mutableStateOf("") }
 
     var isPreviewRoaring by remember { mutableStateOf(false) }
     var previewRoarCount by remember { mutableIntStateOf(0) }
@@ -319,6 +329,44 @@ fun SettingsScreen(
                             accent = settings.showCalendarCard
                         )
                     }
+                }
+            }
+
+            // Home Gestures
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "GESTURES",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    GestureToggleRow(
+                        title = "SWIPE DOWN -> NOTIFICATIONS",
+                        subtitle = "EXPAND SYSTEM NOTIFICATION SHADE",
+                        enabled = settings.gestureSwipeDownNotifications,
+                        onToggle = {
+                            onToggleGestureSwipeDownNotifications(!settings.gestureSwipeDownNotifications)
+                        }
+                    )
+                    GestureToggleRow(
+                        title = "SWIPE UP -> ALL APPS",
+                        subtitle = "OPEN COMPLETE APPLICATION DRAWER",
+                        enabled = settings.gestureSwipeUpApps,
+                        onToggle = {
+                            onToggleGestureSwipeUpApps(!settings.gestureSwipeUpApps)
+                        }
+                    )
+                    GestureToggleRow(
+                        title = "SWIPE LEFT -> INTEL FEED",
+                        subtitle = "OPEN KAIJU-THEMED NEWS WIRE",
+                        enabled = settings.gestureSwipeLeftFeed,
+                        onToggle = {
+                            onToggleGestureSwipeLeftFeed(!settings.gestureSwipeLeftFeed)
+                        }
+                    )
                 }
             }
 
@@ -650,6 +698,206 @@ fun SettingsScreen(
                 }
             }
 
+            // Home Folders
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "HOME FOLDERS [${settings.appFolders.size}]",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(palette.surfaceElevated)
+                                .border(width = palette.borderWidthDp.dp, color = palette.border)
+                                .padding(horizontal = 10.dp, vertical = 9.dp)
+                        ) {
+                            if (folderNameDraft.isEmpty()) {
+                                Text(
+                                    text = "WORK, SOCIAL, TOOLS...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = folderNameDraft,
+                                onValueChange = { folderNameDraft = it.take(24) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.primary),
+                                cursorBrush = SolidColor(palette.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        KaijuButton(
+                            label = "[+ CREATE FOLDER]",
+                            onClick = {
+                                val trimmed = folderNameDraft.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onCreateFolder(trimmed)
+                                    folderNameDraft = ""
+                                }
+                            },
+                            accent = true,
+                            enabled = folderNameDraft.trim().isNotEmpty()
+                        )
+                    }
+
+                    if (settings.appFolders.isEmpty()) {
+                        Text(
+                            text = "NO FOLDERS CREATED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    } else {
+                        settings.appFolders.forEach { folder ->
+                            val isExpanded = expandedFolderId == folder.id
+                            val folderPkgSet = remember(folder.packageNames) { folder.packageNames.toSet() }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(palette.surface)
+                                    .border(
+                                        width = palette.borderWidthDp.dp,
+                                        color = if (isExpanded) palette.accent else palette.border
+                                    )
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "[DIR] ${folder.name.uppercase(Locale.US)} (${folder.packageNames.size})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isExpanded) palette.accent else palette.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                expandedFolderId = if (isExpanded) null else folder.id
+                                                folderAppQuery = ""
+                                            }
+                                    )
+                                    KaijuButton(
+                                        label = if (isExpanded) "[HIDE]" else "[APPS]",
+                                        onClick = {
+                                            expandedFolderId = if (isExpanded) null else folder.id
+                                            folderAppQuery = ""
+                                        },
+                                        filled = isExpanded
+                                    )
+                                    KaijuButton(
+                                        label = "[DEL]",
+                                        onClick = {
+                                            if (isExpanded) expandedFolderId = null
+                                            onDeleteFolder(folder.id)
+                                        },
+                                        accent = true
+                                    )
+                                }
+
+                                if (isExpanded) {
+                                    val filteredApps = remember(uiState.installedApps, folderAppQuery) {
+                                        val q = folderAppQuery.trim()
+                                        if (q.isEmpty()) {
+                                            uiState.installedApps
+                                        } else {
+                                            uiState.installedApps.filter {
+                                                it.label.contains(q, ignoreCase = true)
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(palette.surfaceElevated)
+                                            .border(width = palette.borderWidthDp.dp, color = palette.border)
+                                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                                    ) {
+                                        if (folderAppQuery.isEmpty()) {
+                                            Text(
+                                                text = "FILTER APPS...",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.muted
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = folderAppQuery,
+                                            onValueChange = { folderAppQuery = it },
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.labelMedium.copy(color = palette.primary),
+                                            cursorBrush = SolidColor(palette.primary),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(210.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        items(
+                                            items = filteredApps,
+                                            key = { "${folder.id}_${it.packageName}" }
+                                        ) { app ->
+                                            val inFolder = app.packageName in folderPkgSet
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(
+                                                        if (inFolder) palette.surfaceElevated else palette.background
+                                                    )
+                                                    .border(
+                                                        width = palette.borderWidthDp.dp,
+                                                        color = if (inFolder) palette.accent else palette.border
+                                                    )
+                                                    .clickable {
+                                                        onToggleAppInFolder(folder.id, app.packageName)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = app.label.uppercase(Locale.US),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (inFolder) palette.accent else palette.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 8.dp)
+                                                )
+                                                Text(
+                                                    text = if (inFolder) "[*]" else "[ ]",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (inFolder) palette.accent else palette.muted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 4. DND Policy Access for Pager Mode
             KaijuPanel(
                 modifier = Modifier.fillMaxWidth(),
@@ -890,4 +1138,42 @@ private fun isHoldingHomeRole(context: android.content.Context): Boolean {
     val roleManager = context.getSystemService(RoleManager::class.java) ?: return false
     return roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
         roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+}
+
+@Composable
+private fun GestureToggleRow(
+    title: String,
+    subtitle: String,
+    enabled: Boolean,
+    onToggle: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.primary
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.muted
+            )
+        }
+        KaijuButton(
+            label = if (enabled) "[ON]" else "[OFF]",
+            onClick = onToggle,
+            filled = enabled,
+            accent = enabled
+        )
+    }
 }

@@ -71,7 +71,7 @@ fun AppDrawerScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         KaijuScreenHeader(
-            title = "APP DIRECTORY",
+            title = "ALL APPS",
             onBack = onNavigateHome
         )
 

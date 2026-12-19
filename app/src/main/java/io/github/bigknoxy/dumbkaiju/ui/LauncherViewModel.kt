@@ -16,6 +16,8 @@ import io.github.bigknoxy.dumbkaiju.data.CalendarUiState
 import io.github.bigknoxy.dumbkaiju.data.DailyUsageReport
 import io.github.bigknoxy.dumbkaiju.data.DownloadInstallResult
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
+import io.github.bigknoxy.dumbkaiju.data.IntelFeedRepository
+import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
@@ -38,7 +40,8 @@ enum class LauncherScreen {
     HOME,
     DRAWER,
     INSIGHTS,
-    SETTINGS
+    SETTINGS,
+    INTEL_FEED
 }
 
 data class LauncherUiState(
@@ -63,7 +66,8 @@ data class LauncherUiState(
     val downloadProgress: Int? = null,
     val updateStatusText: String? = null,
     val weatherState: WeatherUiState = WeatherUiState.Loading,
-    val calendarState: CalendarUiState = CalendarUiState()
+    val calendarState: CalendarUiState = CalendarUiState(),
+    val intelFeedState: IntelFeedUiState = IntelFeedUiState.Loading
 ) {
     /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
     fun resolveDefaultMusicApp(): AppInfo? {
@@ -86,6 +90,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val wearSyncManager = WearSyncManager(application)
     private val weatherRepository = WeatherRepository(application)
     private val calendarRepository = CalendarRepository(application)
+    private val intelFeedRepository = IntelFeedRepository()
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val installedVersion = AppUpdater.getInstalledVersionName(application)
     private var lastSilentCheckAttemptMs = 0L
@@ -178,6 +183,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshIntelFeed(forceRefresh: Boolean = false) {
+        if (forceRefresh || _uiState.value.intelFeedState !is IntelFeedUiState.Ready) {
+            _uiState.update { it.copy(intelFeedState = IntelFeedUiState.Loading) }
+        }
+        viewModelScope.launch {
+            val result = intelFeedRepository.getFeed(forceRefresh = forceRefresh)
+            _uiState.update { it.copy(intelFeedState = result) }
+        }
+    }
+
     fun refreshUsageStats() {
         viewModelScope.launch {
             val labelMap = _uiState.value.installedApps.associate { it.packageName to it.label }
@@ -195,8 +210,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun navigateTo(screen: LauncherScreen) {
         _uiState.update { it.copy(currentScreen = screen, statusMessage = null) }
-        if (screen == LauncherScreen.INSIGHTS) {
-            refreshUsageStats()
+        when (screen) {
+            LauncherScreen.INSIGHTS -> refreshUsageStats()
+            LauncherScreen.INTEL_FEED -> refreshIntelFeed()
+            else -> Unit
         }
     }
 
@@ -272,6 +289,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun createFolder(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            preferences.createFolder(trimmed)
+            _uiState.update { it.copy(statusMessage = "FOLDER CREATED: ${trimmed.uppercase(Locale.US)}") }
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            preferences.deleteFolder(folderId)
+            _uiState.update { it.copy(statusMessage = "FOLDER DELETED") }
+        }
+    }
+
+    fun toggleAppInFolder(folderId: String, packageName: String) {
+        viewModelScope.launch {
+            preferences.toggleAppInFolder(folderId, packageName)
+        }
+    }
+
     fun setThemeMode(mode: KaijuThemeMode) {
         viewModelScope.launch {
             preferences.setThemeMode(mode)
@@ -329,6 +368,24 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setEssentialAppsViewMode(mode: EssentialAppsViewMode) {
         viewModelScope.launch {
             preferences.setEssentialAppsViewMode(mode)
+        }
+    }
+
+    fun setGestureSwipeDownNotifications(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGestureSwipeDownNotifications(enabled)
+        }
+    }
+
+    fun setGestureSwipeUpApps(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGestureSwipeUpApps(enabled)
+        }
+    }
+
+    fun setGestureSwipeLeftFeed(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setGestureSwipeLeftFeed(enabled)
         }
     }
 

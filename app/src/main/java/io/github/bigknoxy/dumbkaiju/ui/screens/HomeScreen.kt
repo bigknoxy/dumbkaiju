@@ -1,6 +1,7 @@
 package io.github.bigknoxy.dumbkaiju.ui.screens
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -14,14 +15,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,13 +61,19 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
+import io.github.bigknoxy.dumbkaiju.data.AppFolder
 import io.github.bigknoxy.dumbkaiju.data.AppIconCache
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
@@ -82,6 +94,7 @@ import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,6 +106,7 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onOpenInsights: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenIntelFeed: () -> Unit,
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
@@ -196,9 +210,68 @@ fun HomeScreen(
         }
     }
 
+    var activeFolderId by remember { mutableStateOf<String?>(null) }
+    val installedByPkg = remember(uiState.installedApps) {
+        uiState.installedApps.associateBy { it.packageName }
+    }
+    val channelItems = remember(uiState.settings.appFolders, uiState.essentialApps, installedByPkg) {
+        buildList {
+            uiState.settings.appFolders.forEach { folder ->
+                val resolvedApps = folder.packageNames.mapNotNull { installedByPkg[it] }
+                add(EssentialChannelItem.Folder(folder = folder, apps = resolvedApps))
+            }
+            uiState.essentialApps.forEach { app ->
+                add(EssentialChannelItem.App(app = app))
+            }
+        }
+    }
+
+    val currentSwipeDownEnabled by rememberUpdatedState(uiState.settings.gestureSwipeDownNotifications)
+    val currentSwipeUpEnabled by rememberUpdatedState(uiState.settings.gestureSwipeUpApps)
+    val currentSwipeLeftEnabled by rememberUpdatedState(uiState.settings.gestureSwipeLeftFeed)
+    val currentOnOpenDrawer by rememberUpdatedState(onOpenDrawer)
+    val currentOnOpenIntelFeed by rememberUpdatedState(onOpenIntelFeed)
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                val thresholdPx = 80.dp.toPx()
+                var totalDragX = 0f
+                var totalDragY = 0f
+
+                detectDragGestures(
+                    onDragStart = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDragCancel = {
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDragEnd = {
+                        val absX = abs(totalDragX)
+                        val absY = abs(totalDragY)
+                        if (absY > absX && absY >= thresholdPx) {
+                            if (totalDragY > 0f && currentSwipeDownEnabled) {
+                                expandNotificationShade(context)
+                            } else if (totalDragY < 0f && currentSwipeUpEnabled) {
+                                currentOnOpenDrawer()
+                            }
+                        } else if (absX > absY && absX >= thresholdPx) {
+                            if (totalDragX < 0f && currentSwipeLeftEnabled) {
+                                currentOnOpenIntelFeed()
+                            }
+                        }
+                        totalDragX = 0f
+                        totalDragY = 0f
+                    },
+                    onDrag = { _, dragAmount ->
+                        totalDragX += dragAmount.x
+                        totalDragY += dragAmount.y
+                    }
+                )
+            }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -409,7 +482,7 @@ fun HomeScreen(
             )
         }
 
-        // User-curated Essential Apps (List or Themed 4-Column Icon Grid)
+        // User-curated Essential Apps & Folders (List or Themed 4-Column Icon Grid)
         KaijuPanel(
             modifier = Modifier
                 .fillMaxWidth()
@@ -423,7 +496,7 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "ESSENTIAL CHANNELS [${uiState.essentialApps.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}]",
+                        text = "ESSENTIAL CHANNELS [${channelItems.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}]",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.accent
                     )
@@ -434,7 +507,7 @@ fun HomeScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Box(
                     modifier = Modifier
@@ -442,7 +515,7 @@ fun HomeScreen(
                         .weight(1f)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    if (uiState.essentialApps.isEmpty()) {
+                    if (channelItems.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -460,7 +533,7 @@ fun HomeScreen(
                                     color = palette.primary
                                 )
                                 Text(
-                                    text = "OPEN [DRAWER] AND LONG-PRESS AN APP TO PIN UP TO ${LauncherSettings.MAX_ESSENTIAL_SLOTS} SLOTS.",
+                                    text = "OPEN [APPS] AND LONG-PRESS AN APP TO PIN UP TO ${LauncherSettings.MAX_ESSENTIAL_SLOTS} SLOTS.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = palette.muted
                                 )
@@ -468,29 +541,43 @@ fun HomeScreen(
                         }
                     } else if (uiState.settings.essentialAppsViewMode == EssentialAppsViewMode.ICONS) {
                         val iconColorFilter = remember(palette) { buildThemeIconColorFilter(palette) }
-                        val rows = remember(uiState.essentialApps) { uiState.essentialApps.chunked(4) }
+                        val rows = remember(channelItems) { channelItems.chunked(4) }
 
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            rows.forEach { rowApps ->
+                            rows.forEach { rowItems ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    rowApps.forEach { app ->
-                                        val isRestricted = app.packageName in uiState.settings.restrictedPackages
-                                        EssentialIconTile(
-                                            app = app,
-                                            isRestricted = isRestricted,
-                                            iconColorFilter = iconColorFilter,
-                                            onClick = { onAppClick(app) },
-                                            onLongClick = { onUnpinEssential(app.packageName) },
-                                            modifier = Modifier.weight(1f)
-                                        )
+                                    rowItems.forEach { item ->
+                                        when (item) {
+                                            is EssentialChannelItem.Folder -> {
+                                                EssentialFolderTile(
+                                                    folder = item.folder,
+                                                    appCount = item.apps.size,
+                                                    onClick = { activeFolderId = item.folder.id },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+
+                                            is EssentialChannelItem.App -> {
+                                                val isRestricted =
+                                                    item.app.packageName in uiState.settings.restrictedPackages
+                                                EssentialIconTile(
+                                                    app = item.app,
+                                                    isRestricted = isRestricted,
+                                                    iconColorFilter = iconColorFilter,
+                                                    onClick = { onAppClick(item.app) },
+                                                    onLongClick = { onUnpinEssential(item.app.packageName) },
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                            }
+                                        }
                                     }
-                                    repeat(4 - rowApps.size) {
+                                    repeat(4 - rowItems.size) {
                                         Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
@@ -501,40 +588,50 @@ fun HomeScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            uiState.essentialApps.forEachIndexed { index, app ->
-                                val isRestricted = app.packageName in uiState.settings.restrictedPackages
-                                val slotNumber = (index + 1).toString().padStart(2, '0')
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(palette.surfaceElevated)
-                                        .border(
-                                            width = palette.borderWidthDp.dp,
-                                            color = if (isRestricted) palette.accent else palette.border
-                                        )
-                                        .combinedClickable(
-                                            onClick = { onAppClick(app) },
-                                            onLongClick = { onUnpinEssential(app.packageName) }
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = "$slotNumber. ${app.label.uppercase(Locale.US)}",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (isRestricted) {
-                                        Text(
-                                            text = "[RST]",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.accent,
-                                            modifier = Modifier.padding(start = 8.dp)
+                            channelItems.forEachIndexed { index, item ->
+                                when (item) {
+                                    is EssentialChannelItem.Folder -> {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .background(palette.surfaceElevated)
+                                                .border(
+                                                    width = palette.borderWidthDp.dp,
+                                                    color = palette.accent
+                                                )
+                                                .clickable { activeFolderId = item.folder.id }
+                                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "[DIR] ${item.folder.name.uppercase(Locale.US)} (${item.apps.size})",
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Text(
+                                                text = ">",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.accent,
+                                                modifier = Modifier.padding(start = 8.dp)
+                                            )
+                                        }
+                                    }
+
+                                    is EssentialChannelItem.App -> {
+                                        val isRestricted =
+                                            item.app.packageName in uiState.settings.restrictedPackages
+                                        EssentialAppListRow(
+                                            slotNumber = (index + 1).toString().padStart(2, '0'),
+                                            app = item.app,
+                                            isRestricted = isRestricted,
+                                            onClick = { onAppClick(item.app) },
+                                            onLongClick = { onUnpinEssential(item.app.packageName) }
                                         )
                                     }
                                 }
@@ -640,7 +737,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     KaijuButton(
-                        label = "[DRAWER]",
+                        label = "[APPS]",
                         onClick = onOpenDrawer,
                         accent = true,
                         modifier = Modifier.weight(1.25f)
@@ -654,34 +751,56 @@ fun HomeScreen(
             }
         }
     }
+
+    val activeFolder = activeFolderId?.let { id ->
+        uiState.settings.appFolders.firstOrNull { it.id == id }
+    }
+    if (activeFolder != null) {
+        val folderApps = remember(activeFolder, installedByPkg) {
+            activeFolder.packageNames.mapNotNull { installedByPkg[it] }
+        }
+        FolderContentsDialog(
+            folder = activeFolder,
+            apps = folderApps,
+            viewMode = uiState.settings.essentialAppsViewMode,
+            restrictedPackages = uiState.settings.restrictedPackages,
+            onAppClick = { app ->
+                activeFolderId = null
+                onAppClick(app)
+            },
+            onDismiss = { activeFolderId = null }
+        )
+    }
+}
+
+private sealed interface EssentialChannelItem {
+    data class Folder(val folder: AppFolder, val apps: List<AppInfo>) : EssentialChannelItem
+    data class App(val app: AppInfo) : EssentialChannelItem
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun EssentialIconTile(
-    app: AppInfo,
-    isRestricted: Boolean,
-    iconColorFilter: ColorFilter,
+private fun ThemedChannelTileFrame(
+    label: String,
+    isAccentHighlight: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onLongClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    iconContent: @Composable BoxScope.(KaijuThemeMode) -> Unit
 ) {
     val palette = LocalKaijuPalette.current
     val themeMode = LocalKaijuThemeMode.current
-    val context = LocalContext.current
-    val iconBitmap by produceState<ImageBitmap?>(
-        initialValue = AppIconCache.getCached(app.packageName),
-        key1 = app.packageName
-    ) {
-        if (value == null) {
-            value = AppIconCache.loadIcon(context, app.packageName)
-        }
+
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
     }
 
     val tileModifier = when (themeMode) {
         KaijuThemeMode.SHOWA_CRT -> {
-            val reticleColor = if (isRestricted) palette.accent else palette.primary
-            val borderColor = if (isRestricted) palette.accent else Color(0xFF1F6B1F)
+            val reticleColor = if (isAccentHighlight) palette.accent else palette.primary
+            val borderColor = if (isAccentHighlight) palette.accent else Color(0xFF1F6B1F)
             modifier
                 .background(Color(0xFF041204))
                 .border(width = 1.dp, color = borderColor)
@@ -691,26 +810,22 @@ private fun EssentialIconTile(
                     val inset = stroke / 2f
                     val w = size.width
                     val h = size.height
-                    // ┌ top-left reticle tick
                     drawLine(reticleColor, Offset(inset, inset), Offset(len, inset), strokeWidth = stroke)
                     drawLine(reticleColor, Offset(inset, inset), Offset(inset, len), strokeWidth = stroke)
-                    // ┐ top-right reticle tick
                     drawLine(reticleColor, Offset(w - len, inset), Offset(w - inset, inset), strokeWidth = stroke)
                     drawLine(reticleColor, Offset(w - inset, inset), Offset(w - inset, len), strokeWidth = stroke)
-                    // └ bottom-left reticle tick
                     drawLine(reticleColor, Offset(inset, h - inset), Offset(len, h - inset), strokeWidth = stroke)
                     drawLine(reticleColor, Offset(inset, h - len), Offset(inset, h - inset), strokeWidth = stroke)
-                    // ┘ bottom-right reticle tick
                     drawLine(reticleColor, Offset(w - len, h - inset), Offset(w - inset, h - inset), strokeWidth = stroke)
                     drawLine(reticleColor, Offset(w - inset, h - len), Offset(w - inset, h - inset), strokeWidth = stroke)
                 }
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .then(clickModifier)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
         }
 
         KaijuThemeMode.HEISEI_SHIN -> {
             val warningRed = Color(0xFFE60012)
-            val borderColor = if (isRestricted) warningRed else palette.border
+            val borderColor = if (isAccentHighlight) warningRed else palette.border
             modifier
                 .background(Color(0xFF0D0D0D))
                 .border(width = 1.dp, color = borderColor)
@@ -723,7 +838,7 @@ private fun EssentialIconTile(
                         close()
                     }
                     drawPath(topLeftNotch, color = warningRed)
-                    if (isRestricted) {
+                    if (isAccentHighlight) {
                         val bottomRightNotch = Path().apply {
                             moveTo(size.width, size.height)
                             lineTo(size.width - notch, size.height)
@@ -733,38 +848,38 @@ private fun EssentialIconTile(
                         drawPath(bottomRightNotch, color = warningRed)
                     }
                 }
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 4.dp, vertical = 8.dp)
+                .then(clickModifier)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
         }
 
         KaijuThemeMode.PIXEL_8BIT -> {
             val outerBezelColor = Color(0xFF0F380F)
-            val innerBezelColor = if (isRestricted) Color(0xFF0F380F) else Color(0xFF306230)
+            val innerBezelColor = if (isAccentHighlight) Color(0xFF0F380F) else Color(0xFF306230)
             modifier
                 .background(Color(0xFF9BBC0F))
                 .border(width = 2.dp, color = outerBezelColor)
                 .padding(2.dp)
                 .background(Color(0xFF8BAC0F))
-                .border(width = if (isRestricted) 1.5.dp else 1.dp, color = innerBezelColor)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 3.dp, vertical = 6.dp)
+                .border(width = if (isAccentHighlight) 1.5.dp else 1.dp, color = innerBezelColor)
+                .then(clickModifier)
+                .padding(horizontal = 3.dp, vertical = 4.dp)
         }
     }
 
     val labelColor = when (themeMode) {
         KaijuThemeMode.PIXEL_8BIT -> Color(0xFF0F380F)
-        KaijuThemeMode.HEISEI_SHIN -> if (isRestricted) Color(0xFFE60012) else Color(0xFFFFFFFF)
-        KaijuThemeMode.SHOWA_CRT -> if (isRestricted) palette.accent else palette.primary
+        KaijuThemeMode.HEISEI_SHIN -> if (isAccentHighlight) Color(0xFFE60012) else Color(0xFFFFFFFF)
+        KaijuThemeMode.SHOWA_CRT -> if (isAccentHighlight) palette.accent else palette.primary
     }
 
     Column(
         modifier = tileModifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(34.dp)
                 .then(
                     if (themeMode == KaijuThemeMode.SHOWA_CRT) {
                         Modifier.drawBehind {
@@ -787,31 +902,10 @@ private fun EssentialIconTile(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap!!,
-                    contentDescription = app.label,
-                    colorFilter = iconColorFilter,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .border(1.dp, palette.muted),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = app.label.take(2).uppercase(Locale.US),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary
-                    )
-                }
-            }
+            iconContent(themeMode)
         }
         Text(
-            text = app.label.uppercase(Locale.US),
+            text = label.uppercase(Locale.US),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (themeMode == KaijuThemeMode.PIXEL_8BIT) FontWeight.Bold else FontWeight.Medium,
             color = labelColor,
@@ -820,6 +914,298 @@ private fun EssentialIconTile(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@Composable
+private fun EssentialFolderTile(
+    folder: AppFolder,
+    appCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+
+    ThemedChannelTileFrame(
+        label = folder.name,
+        isAccentHighlight = true,
+        onClick = onClick,
+        modifier = modifier
+    ) { themeMode ->
+        val outlineColor = when (themeMode) {
+            KaijuThemeMode.PIXEL_8BIT -> Color(0xFF0F380F)
+            KaijuThemeMode.HEISEI_SHIN -> Color(0xFFFFFFFF)
+            KaijuThemeMode.SHOWA_CRT -> palette.primary
+        }
+        val accentColor = when (themeMode) {
+            KaijuThemeMode.PIXEL_8BIT -> Color(0xFF306230)
+            KaijuThemeMode.HEISEI_SHIN -> Color(0xFFE60012)
+            KaijuThemeMode.SHOWA_CRT -> palette.accent
+        }
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val stroke = 1.6.dp.toPx()
+
+            val folderPath = Path().apply {
+                moveTo(w * 0.08f, h * 0.16f)
+                lineTo(w * 0.42f, h * 0.16f)
+                lineTo(w * 0.50f, h * 0.28f)
+                lineTo(w * 0.92f, h * 0.28f)
+                lineTo(w * 0.92f, h * 0.86f)
+                lineTo(w * 0.08f, h * 0.86f)
+                close()
+            }
+            drawPath(
+                path = folderPath,
+                color = outlineColor.copy(alpha = 0.14f)
+            )
+            drawPath(
+                path = folderPath,
+                color = outlineColor,
+                style = Stroke(width = stroke)
+            )
+            drawLine(
+                color = accentColor,
+                start = Offset(w * 0.12f, h * 0.34f),
+                end = Offset(w * 0.88f, h * 0.34f),
+                strokeWidth = stroke
+            )
+        }
+
+        Text(
+            text = "[$appCount]",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                lineHeight = 10.sp
+            ),
+            fontWeight = FontWeight.Bold,
+            color = accentColor,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun EssentialIconTile(
+    app: AppInfo,
+    isRestricted: Boolean,
+    iconColorFilter: ColorFilter,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    val context = LocalContext.current
+    val iconBitmap by produceState<ImageBitmap?>(
+        initialValue = AppIconCache.getCached(app.packageName),
+        key1 = app.packageName
+    ) {
+        if (value == null) {
+            value = AppIconCache.loadIcon(context, app.packageName)
+        }
+    }
+
+    ThemedChannelTileFrame(
+        label = app.label,
+        isAccentHighlight = isRestricted,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier
+    ) {
+        if (iconBitmap != null) {
+            Image(
+                bitmap = iconBitmap!!,
+                contentDescription = app.label,
+                colorFilter = iconColorFilter,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(1.dp, palette.muted),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = app.label.take(2).uppercase(Locale.US),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.primary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FolderContentsDialog(
+    folder: AppFolder,
+    apps: List<AppInfo>,
+    viewMode: EssentialAppsViewMode,
+    restrictedPackages: Set<String>,
+    onAppClick: (AppInfo) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .background(palette.background)
+                .border(width = (palette.borderWidthDp + 1f).dp, color = palette.accent)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "[DIR] ${folder.name.uppercase(Locale.US)}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 8.dp)
+                )
+                Text(
+                    text = "[${apps.size}]",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.muted
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                if (apps.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .border(width = palette.borderWidthDp.dp, color = palette.border)
+                            .padding(14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "FOLDER EMPTY // ASSIGN APPS IN [SETTINGS]",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.muted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else if (viewMode == EssentialAppsViewMode.ICONS) {
+                    val iconColorFilter = remember(palette) { buildThemeIconColorFilter(palette) }
+                    val rows = remember(apps) { apps.chunked(4) }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        rows.forEach { rowApps ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                rowApps.forEach { app ->
+                                    EssentialIconTile(
+                                        app = app,
+                                        isRestricted = app.packageName in restrictedPackages,
+                                        iconColorFilter = iconColorFilter,
+                                        onClick = { onAppClick(app) },
+                                        onLongClick = null,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                repeat(4 - rowApps.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        apps.forEachIndexed { index, app ->
+                            EssentialAppListRow(
+                                slotNumber = (index + 1).toString().padStart(2, '0'),
+                                app = app,
+                                isRestricted = app.packageName in restrictedPackages,
+                                onClick = { onAppClick(app) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            KaijuButton(
+                label = "[CLOSE]",
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun EssentialAppListRow(
+    slotNumber: String,
+    app: AppInfo,
+    isRestricted: Boolean,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null
+) {
+    val palette = LocalKaijuPalette.current
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(palette.surfaceElevated)
+            .border(
+                width = palette.borderWidthDp.dp,
+                color = if (isRestricted) palette.accent else palette.border
+            )
+            .then(clickModifier)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "$slotNumber. ${app.label.uppercase(Locale.US)}",
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Bold,
+            color = palette.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (isRestricted) {
+            Text(
+                text = "[RST]",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.accent,
+                modifier = Modifier.padding(start = 8.dp)
+            )
+        }
     }
 }
 
@@ -860,3 +1246,13 @@ private fun readNetworkLabel(context: Context): String = runCatching {
         else -> "OFFLINE"
     }
 }.getOrDefault("OFFLINE")
+
+@SuppressLint("WrongConstant", "PrivateApi")
+private fun expandNotificationShade(context: Context) {
+    runCatching {
+        val statusBarService = context.getSystemService("statusbar") ?: return@runCatching
+        val statusBarManager = Class.forName("android.app.StatusBarManager")
+        val expandMethod = statusBarManager.getMethod("expandNotificationsPanel")
+        expandMethod.invoke(statusBarService)
+    }
+}
