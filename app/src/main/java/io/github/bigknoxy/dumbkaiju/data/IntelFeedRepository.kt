@@ -1,9 +1,17 @@
 package io.github.bigknoxy.dumbkaiju.data
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.util.Xml
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -15,7 +23,8 @@ data class IntelFeedItem(
     val title: String,
     val source: String,
     val link: String,
-    val pubDate: String
+    val pubDate: String,
+    val imageUrl: String? = null
 )
 
 sealed interface IntelFeedUiState {
@@ -24,11 +33,111 @@ sealed interface IntelFeedUiState {
     data class Error(val message: String) : IntelFeedUiState
 }
 
+object FeedImageCache {
+
+    private const val MAX_CACHED_IMAGES = 20
+    private const val MAX_FAILED_URLS = 40
+    private const val MAX_TARGET_WIDTH_PX = 320
+    private const val CONNECT_TIMEOUT_MS = 5_000
+    private const val READ_TIMEOUT_MS = 5_000
+    private const val MAX_IMAGE_BYTES = 2 * 1024 * 1024
+    private const val USER_AGENT = "DumbKaiju-Android"
+
+    private val cache = LruCache<String, ImageBitmap>(MAX_CACHED_IMAGES)
+    private val failedUrls = LruCache<String, Boolean>(MAX_FAILED_URLS)
+
+    fun getCached(url: String): ImageBitmap? = cache.get(url)
+
+    fun clearFailed() {
+        failedUrls.evictAll()
+    }
+
+    suspend fun loadImage(url: String): ImageBitmap? {
+        if (url.isBlank()) return null
+        cache.get(url)?.let { return it }
+        if (failedUrls.get(url) == true) return null
+
+        return withContext(Dispatchers.IO) {
+            cache.get(url)?.let { return@withContext it }
+            val bitmap = fetchAndDecodeBitmap(url)
+            if (bitmap != null) {
+                bitmap.asImageBitmap().also { imageBitmap ->
+                    cache.put(url, imageBitmap)
+                }
+            } else {
+                failedUrls.put(url, true)
+                null
+            }
+        }
+    }
+
+    private fun fetchAndDecodeBitmap(url: String): Bitmap? {
+        var connection: HttpURLConnection? = null
+        return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", USER_AGENT)
+            }
+            if (connection.responseCode !in 200..299) return null
+
+            val bytes = connection.inputStream.use { readBoundedBytes(it, MAX_IMAGE_BYTES) }
+                ?: return null
+            if (bytes.isEmpty()) return null
+
+            val boundsOpts = BitmapFactory.Options().apply {
+                inJustDecodeBounds = true
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+            if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return null
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = calculateInSampleSize(boundsOpts.outWidth, MAX_TARGET_WIDTH_PX)
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    private fun readBoundedBytes(stream: InputStream, maxBytes: Int): ByteArray? {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        var total = 0
+        while (true) {
+            val read = stream.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) return null
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
+    }
+
+    private fun calculateInSampleSize(rawWidth: Int, targetWidth: Int): Int {
+        var sampleSize = 1
+        while (rawWidth / sampleSize > targetWidth) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+}
+
 class IntelFeedRepository {
 
     private val cacheLock = Any()
     private var cachedItems: List<IntelFeedItem>? = null
     private var cachedAtMs: Long = 0L
+
+    private data class FeedFetchResult(
+        val items: List<IntelFeedItem> = emptyList(),
+        val errorMessage: String? = null
+    )
 
     suspend fun getFeed(forceRefresh: Boolean = false): IntelFeedUiState = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
@@ -40,58 +149,133 @@ class IntelFeedRepository {
             existing
         }
 
+        if (forceRefresh) {
+            FeedImageCache.clearFailed()
+        }
+
+        val (googleResult, bbcResult) = coroutineScope {
+            val googleDeferred = async { fetchFeed(GOOGLE_RSS_URL, DEFAULT_SOURCE) }
+            val bbcDeferred = async { fetchFeed(BBC_RSS_URL, BBC_SOURCE) }
+            googleDeferred.await() to bbcDeferred.await()
+        }
+
+        val hasEnoughImageItems = (googleResult.items + bbcResult.items).count { it.imageUrl != null } >= 5
+        val nprResult = if (!hasEnoughImageItems) {
+            fetchFeed(NPR_RSS_URL, NPR_SOURCE)
+        } else {
+            FeedFetchResult()
+        }
+
+        val merged = mergeFeedItems(
+            googleItems = googleResult.items,
+            secondaryImageItems = bbcResult.items + nprResult.items
+        )
+
+        if (merged.isEmpty()) {
+            val errorMsg = googleResult.errorMessage
+                ?: bbcResult.errorMessage
+                ?: nprResult.errorMessage
+                ?: "OFFLINE"
+            return@withContext cachedSnapshot
+                ?.takeIf { !forceRefresh }
+                ?.let { IntelFeedUiState.Ready(it) }
+                ?: IntelFeedUiState.Error(errorMsg)
+        }
+
+        synchronized(cacheLock) {
+            cachedItems = merged
+            cachedAtMs = System.currentTimeMillis()
+        }
+        IntelFeedUiState.Ready(merged)
+    }
+
+    private fun fetchFeed(url: String, defaultSource: String): FeedFetchResult {
         var connection: HttpURLConnection? = null
-        try {
-            connection = (URL(RSS_URL).openConnection() as HttpURLConnection).apply {
+        return try {
+            connection = (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 10_000
+                connectTimeout = CONNECT_TIMEOUT_MS
+                readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
             }
 
             val code = connection.responseCode
             if (code !in 200..299) {
-                return@withContext cachedSnapshot
-                    ?.takeIf { !forceRefresh }
-                    ?.let { IntelFeedUiState.Ready(it) }
-                    ?: IntelFeedUiState.Error("HTTP $code")
+                return FeedFetchResult(errorMessage = "HTTP $code")
             }
 
             val parsed = connection.inputStream.use { stream ->
-                parseRssFeed(stream)
+                parseRssFeed(stream, defaultSource)
             }
-
-            synchronized(cacheLock) {
-                cachedItems = parsed
-                cachedAtMs = System.currentTimeMillis()
-            }
-            IntelFeedUiState.Ready(parsed)
+            FeedFetchResult(items = parsed)
         } catch (e: Exception) {
-            cachedSnapshot
-                ?.takeIf { !forceRefresh }
-                ?.let { IntelFeedUiState.Ready(it) }
-                ?: IntelFeedUiState.Error(
-                    e.message?.uppercase(Locale.US)?.take(32) ?: "OFFLINE"
-                )
+            FeedFetchResult(
+                errorMessage = e.message?.uppercase(Locale.US)?.take(32) ?: "OFFLINE"
+            )
         } finally {
             connection?.disconnect()
         }
     }
 
-    private fun parseRssFeed(inputStream: InputStream): List<IntelFeedItem> {
+    private fun mergeFeedItems(
+        googleItems: List<IntelFeedItem>,
+        secondaryImageItems: List<IntelFeedItem>
+    ): List<IntelFeedItem> {
+        val seenLinks = HashSet<String>(MAX_ITEMS * 2)
+        val seenTitles = HashSet<String>(MAX_ITEMS * 2)
+
+        fun tryClaim(item: IntelFeedItem): Boolean {
+            val normTitle = item.title.lowercase(Locale.US).trim()
+            return seenLinks.add(item.link) && seenTitles.add(normTitle)
+        }
+
+        val withImages = ArrayList<IntelFeedItem>(MAX_ITEMS)
+        val withoutImages = ArrayList<IntelFeedItem>(MAX_ITEMS)
+
+        for (item in googleItems) {
+            if (item.imageUrl != null) withImages.add(item) else withoutImages.add(item)
+        }
+        for (item in secondaryImageItems) {
+            if (item.imageUrl != null) withImages.add(item) else withoutImages.add(item)
+        }
+
+        val result = ArrayList<IntelFeedItem>(MAX_ITEMS)
+        val imageTarget = if (withoutImages.isNotEmpty()) MAX_IMAGE_PRIORITY_ITEMS else MAX_ITEMS
+        for (item in withImages) {
+            if (result.size >= imageTarget) break
+            if (tryClaim(item)) result.add(item)
+        }
+        for (item in withoutImages) {
+            if (result.size >= MAX_ITEMS) break
+            if (tryClaim(item)) result.add(item)
+        }
+        for (item in withImages) {
+            if (result.size >= MAX_ITEMS) break
+            if (tryClaim(item)) result.add(item)
+        }
+        return result
+    }
+
+    private fun parseRssFeed(
+        inputStream: InputStream,
+        defaultSource: String
+    ): List<IntelFeedItem> {
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
             setInput(inputStream, null)
         }
 
-        val items = ArrayList<IntelFeedItem>(MAX_ITEMS)
+        val items = ArrayList<IntelFeedItem>(MAX_ITEMS_PER_FEED)
         var insideItem = false
         var currentTag: String? = null
         val titleBuilder = StringBuilder()
         val linkBuilder = StringBuilder()
         val pubDateBuilder = StringBuilder()
         val sourceBuilder = StringBuilder()
+        val descriptionBuilder = StringBuilder()
+        val contentEncodedBuilder = StringBuilder()
+        var itemImageUrl: String? = null
 
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
@@ -104,9 +288,15 @@ class IntelFeedRepository {
                         linkBuilder.clear()
                         pubDateBuilder.clear()
                         sourceBuilder.clear()
+                        descriptionBuilder.clear()
+                        contentEncodedBuilder.clear()
+                        itemImageUrl = null
                         currentTag = null
                     } else if (insideItem) {
                         currentTag = name
+                        if (itemImageUrl == null) {
+                            itemImageUrl = extractMediaImageUrl(parser, name)
+                        }
                     }
                 }
 
@@ -118,6 +308,8 @@ class IntelFeedRepository {
                             currentTag.equals("link", ignoreCase = true) -> linkBuilder.append(text)
                             currentTag.equals("pubDate", ignoreCase = true) -> pubDateBuilder.append(text)
                             currentTag.equals("source", ignoreCase = true) -> sourceBuilder.append(text)
+                            currentTag.equals("description", ignoreCase = true) -> descriptionBuilder.append(text)
+                            currentTag.equals("content:encoded", ignoreCase = true) -> contentEncodedBuilder.append(text)
                         }
                     }
                 }
@@ -125,14 +317,20 @@ class IntelFeedRepository {
                 XmlPullParser.END_TAG -> {
                     val name = parser.name
                     if (name.equals("item", ignoreCase = true) && insideItem) {
+                        val resolvedImageUrl = itemImageUrl
+                            ?: extractImageUrlFromHtml(contentEncodedBuilder.toString())
+                            ?: extractImageUrlFromHtml(descriptionBuilder.toString())
+
                         buildCleanItem(
                             rawTitle = titleBuilder.toString(),
                             rawSource = sourceBuilder.toString(),
                             rawLink = linkBuilder.toString(),
-                            rawPubDate = pubDateBuilder.toString()
+                            rawPubDate = pubDateBuilder.toString(),
+                            imageUrl = resolvedImageUrl,
+                            defaultSource = defaultSource
                         )?.let { item ->
                             items.add(item)
-                            if (items.size >= MAX_ITEMS) {
+                            if (items.size >= MAX_ITEMS_PER_FEED) {
                                 return items
                             }
                         }
@@ -148,11 +346,62 @@ class IntelFeedRepository {
         return items
     }
 
+    private fun extractMediaImageUrl(parser: XmlPullParser, tagName: String): String? {
+        return when {
+            tagName.equals("media:content", ignoreCase = true) -> {
+                val medium = parser.getAttributeValue(null, "medium")
+                val type = parser.getAttributeValue(null, "type")
+                val isImage = (medium == null || medium.equals("image", ignoreCase = true)) &&
+                    (type == null || type.startsWith("image/", ignoreCase = true))
+                if (isImage) sanitizeImageUrl(parser.getAttributeValue(null, "url")) else null
+            }
+
+            tagName.equals("media:thumbnail", ignoreCase = true) -> {
+                sanitizeImageUrl(parser.getAttributeValue(null, "url"))
+            }
+
+            tagName.equals("enclosure", ignoreCase = true) -> {
+                val type = parser.getAttributeValue(null, "type")
+                val rawUrl = parser.getAttributeValue(null, "url")
+                val isImage = type?.startsWith("image/", ignoreCase = true) == true ||
+                    (type == null && rawUrl != null && IMAGE_EXT_REGEX.containsMatchIn(rawUrl))
+                if (isImage) sanitizeImageUrl(rawUrl) else null
+            }
+
+            else -> null
+        }
+    }
+
+    private fun extractImageUrlFromHtml(html: String): String? {
+        if (html.isBlank()) return null
+        for (match in IMG_TAG_REGEX.findAll(html)) {
+            val tag = match.value
+            if (TINY_DIM_REGEX.containsMatchIn(tag)) continue
+            val candidate = sanitizeImageUrl(match.groupValues.getOrNull(2)) ?: continue
+            if (TRACKING_PIXEL_REGEX.containsMatchIn(candidate)) continue
+            return candidate
+        }
+        return null
+    }
+
+    private fun sanitizeImageUrl(raw: String?): String? {
+        val cleaned = raw?.trim()?.replace("&amp;", "&")?.takeIf { it.isNotEmpty() } ?: return null
+        return if (cleaned.startsWith("https://", ignoreCase = true) ||
+            cleaned.startsWith("http://", ignoreCase = true)
+        ) {
+            cleaned
+        } else {
+            null
+        }
+    }
+
     private fun buildCleanItem(
         rawTitle: String,
         rawSource: String,
         rawLink: String,
-        rawPubDate: String
+        rawPubDate: String,
+        imageUrl: String?,
+        defaultSource: String
     ): IntelFeedItem? {
         val trimmedTitle = rawTitle.trim()
         val trimmedLink = rawLink.trim()
@@ -171,15 +420,16 @@ class IntelFeedRepository {
                 source = title.substring(sepIndex + 3).trim()
                 title = title.substring(0, sepIndex).trim()
             } else {
-                source = DEFAULT_SOURCE
+                source = defaultSource
             }
         }
 
         return IntelFeedItem(
             title = title,
-            source = source.ifEmpty { DEFAULT_SOURCE },
+            source = source.ifEmpty { defaultSource },
             link = trimmedLink,
-            pubDate = formatPubDate(rawPubDate.trim())
+            pubDate = formatPubDate(rawPubDate.trim()),
+            imageUrl = imageUrl
         )
     }
 
@@ -208,11 +458,36 @@ class IntelFeedRepository {
     }
 
     companion object {
-        private const val RSS_URL = "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
+        private const val GOOGLE_RSS_URL = "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
+        private const val BBC_RSS_URL = "https://feeds.bbci.co.uk/news/rss.xml"
+        private const val NPR_RSS_URL = "https://feeds.npr.org/1001/rss.xml"
         private const val CACHE_TTL_MS = 30L * 60L * 1000L
+        private const val CONNECT_TIMEOUT_MS = 4_500
+        private const val READ_TIMEOUT_MS = 4_500
         private const val MAX_ITEMS = 15
+        private const val MAX_IMAGE_PRIORITY_ITEMS = 13
+        private const val MAX_ITEMS_PER_FEED = 20
         private const val USER_AGENT = "DumbKaiju-Android"
         private const val DEFAULT_SOURCE = "WIRE"
+        private const val BBC_SOURCE = "BBC NEWS"
+        private const val NPR_SOURCE = "NPR"
+
+        private val IMG_TAG_REGEX = Regex(
+            """<img\b[^>]*?\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>""",
+            RegexOption.IGNORE_CASE
+        )
+        private val TINY_DIM_REGEX = Regex(
+            """\b(?:width|height)\s*=\s*["']?1["']?(?:\s|>|/)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val TRACKING_PIXEL_REGEX = Regex(
+            """(?:pixel|tracking|spacer|1x1)""",
+            RegexOption.IGNORE_CASE
+        )
+        private val IMAGE_EXT_REGEX = Regex(
+            """\.(?:jpe?g|png|webp)(?:\?|$)""",
+            RegexOption.IGNORE_CASE
+        )
 
         private val RSS_DATE_PATTERNS = listOf(
             "EEE, dd MMM yyyy HH:mm:ss zzz",
