@@ -9,7 +9,9 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.BatteryManager
+import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -471,7 +473,8 @@ fun HomeScreen(
                 onRefreshWeather = onRefreshWeather,
                 onRequestLocationPermission = {
                     locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                }
+                },
+                onOpenWeatherApp = { openWeatherApp(context) }
             )
         }
 
@@ -481,7 +484,8 @@ fun HomeScreen(
                 onRequestCalendarPermission = {
                     calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
                 },
-                onRefreshCalendar = onRefreshCalendar
+                onRefreshCalendar = onRefreshCalendar,
+                onOpenCalendarApp = { openCalendarApp(context) }
             )
         }
 
@@ -1262,4 +1266,47 @@ private fun expandNotificationShade(context: Context) {
         val expandMethod = statusBarManager.getMethod("expandNotificationsPanel")
         expandMethod.invoke(statusBarService)
     }
+}
+
+private fun tryStartActivity(context: Context, intent: Intent): Boolean {
+    return runCatching {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+    }.isSuccess
+}
+
+private fun openWeatherApp(context: Context) {
+    val packageManager = context.packageManager
+    val directPackages = listOf(
+        "com.google.android.apps.weather",
+        "com.sec.android.daemonapp"
+    )
+    for (pkg in directPackages) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+        if (launchIntent != null && tryStartActivity(context, launchIntent)) {
+            return
+        }
+    }
+    val googleWeatherIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("dynact://velour/weather/ProxyActivity")
+    ).setPackage("com.google.android.googlequicksearchbox")
+    if (tryStartActivity(context, googleWeatherIntent)) {
+        return
+    }
+    val webFallbackIntent = Intent(
+        Intent.ACTION_VIEW,
+        Uri.parse("https://www.google.com/search?q=weather")
+    )
+    tryStartActivity(context, webFallbackIntent)
+}
+
+private fun openCalendarApp(context: Context) {
+    val categoryIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALENDAR)
+    if (tryStartActivity(context, categoryIntent)) {
+        return
+    }
+    val timeUri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time").build()
+    val viewFallbackIntent = Intent(Intent.ACTION_VIEW, timeUri)
+    tryStartActivity(context, viewFallbackIntent)
 }
