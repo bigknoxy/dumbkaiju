@@ -37,6 +37,7 @@ fun WeatherTelemetryCard(
     weatherState: WeatherUiState,
     onRefreshWeather: () -> Unit,
     onRequestLocationPermission: () -> Unit,
+    onOpenWeatherApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -56,7 +57,9 @@ fun WeatherTelemetryCard(
             when (page) {
                 0 -> {
                     Column(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(onClick = onOpenWeatherApp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -176,7 +179,9 @@ fun WeatherTelemetryCard(
 
                 else -> {
                     Column(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(onClick = onOpenWeatherApp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -285,6 +290,7 @@ fun CalendarTelemetryCard(
     calendarState: CalendarUiState,
     onRequestCalendarPermission: () -> Unit,
     onRefreshCalendar: () -> Unit,
+    onOpenCalendarApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -304,7 +310,9 @@ fun CalendarTelemetryCard(
             when (page) {
                 0 -> {
                     Column(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(onClick = onOpenCalendarApp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -407,7 +415,9 @@ fun CalendarTelemetryCard(
 
                 else -> {
                     Column(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable(onClick = onOpenCalendarApp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
