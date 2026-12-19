@@ -1,7 +1,10 @@
 package io.github.bigknoxy.dumbkaiju
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -18,6 +21,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,6 +37,7 @@ import io.github.bigknoxy.dumbkaiju.ui.screens.AppDrawerScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.HomeScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.InsightsScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.IntelFeedScreen
+import io.github.bigknoxy.dumbkaiju.ui.screens.PluginsHubScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.SettingsScreen
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuTheme
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -98,6 +104,33 @@ private fun DumbKaijuApp(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val settings = uiState.settings
+    val context = LocalContext.current
+
+    DisposableEffect(context, settings.lockScreenEnabled) {
+        if (!settings.lockScreenEnabled) {
+            onDispose { }
+        } else {
+            val screenOnReceiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    if (intent?.action == Intent.ACTION_SCREEN_ON && !KaijuLockActivity.isShowing) {
+                        runCatching {
+                            context.startActivity(KaijuLockActivity.createLaunchIntent(context))
+                        }
+                    }
+                }
+            }
+            val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+            ContextCompat.registerReceiver(
+                context,
+                screenOnReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            onDispose {
+                runCatching { context.unregisterReceiver(screenOnReceiver) }
+            }
+        }
+    }
 
     DisposableEffect(activityLifecycle) {
         val observer = LifecycleEventObserver { _, event ->
@@ -170,6 +203,7 @@ private fun DumbKaijuApp(
                         onOpenInsights = { viewModel.navigateTo(LauncherScreen.INSIGHTS) },
                         onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },
                         onOpenIntelFeed = { viewModel.navigateTo(LauncherScreen.INTEL_FEED) },
+                        onOpenPluginsHub = { viewModel.navigateTo(LauncherScreen.PLUGINS_HUB) },
                         onMediaPrevious = viewModel::dispatchMediaPrevious,
                         onMediaPlayPause = viewModel::dispatchMediaPlayPause,
                         onMediaNext = viewModel::dispatchMediaNext,
@@ -228,7 +262,22 @@ private fun DumbKaijuApp(
                         onDeleteFolder = viewModel::deleteFolder,
                         onToggleAppInFolder = viewModel::toggleAppInFolder,
                         onCheckForUpdates = viewModel::checkForUpdatesManual,
-                        onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate
+                        onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate,
+                        onToggleLockScreen = viewModel::setLockScreenEnabled,
+                        onToggleLockPluginGuardian = viewModel::setLockPluginGuardian,
+                        onToggleLockPluginWeather = viewModel::setLockPluginWeather,
+                        onToggleLockPluginCalendar = viewModel::setLockPluginCalendar,
+                        onToggleLockPluginStatus = viewModel::setLockPluginStatus,
+                        onPreviewLockScreen = {
+                            runCatching {
+                                context.startActivity(KaijuLockActivity.createLaunchIntent(context))
+                            }
+                        },
+                        onTogglePluginChecklist = viewModel::setPluginChecklistEnabled,
+                        onTogglePluginCountdown = viewModel::setPluginCountdownEnabled,
+                        onTogglePluginTimer = viewModel::setPluginTimerEnabled,
+                        onTogglePluginArcade = viewModel::setPluginArcadeEnabled,
+                        onOpenPluginsHub = { viewModel.navigateTo(LauncherScreen.PLUGINS_HUB) }
                     )
                 }
 
@@ -237,6 +286,25 @@ private fun DumbKaijuApp(
                         intelFeedState = uiState.intelFeedState,
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
                         onRefresh = { viewModel.refreshIntelFeed(forceRefresh = true) }
+                    )
+                }
+
+                LauncherScreen.PLUGINS_HUB -> {
+                    PluginsHubScreen(
+                        uiState = uiState,
+                        onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
+                        onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },
+                        onAddChecklistItem = viewModel::addChecklistItem,
+                        onToggleChecklistItem = viewModel::toggleChecklistItem,
+                        onDeleteChecklistItem = viewModel::deleteChecklistItem,
+                        onSaveCountdownLabel = viewModel::setCountdownLabel,
+                        onShiftCountdownDays = viewModel::shiftCountdownTargetDays,
+                        onResetCountdownToday = viewModel::resetCountdownToday,
+                        onSelectTimerPreset = viewModel::selectTimerPreset,
+                        onToggleTimerRunning = viewModel::toggleTimerRunning,
+                        onResetTimer = viewModel::resetTimer,
+                        onDismissTimerAlert = viewModel::dismissTimerAlert,
+                        onUpdateArcadeHighScore = viewModel::updateArcadeHighScore
                     )
                 }
             }

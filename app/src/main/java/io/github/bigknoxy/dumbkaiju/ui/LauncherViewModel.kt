@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.AppRepository
 import io.github.bigknoxy.dumbkaiju.data.AppUpdateInfo
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.Locale
 
 enum class LauncherScreen {
@@ -47,7 +49,8 @@ enum class LauncherScreen {
     DRAWER,
     INSIGHTS,
     SETTINGS,
-    INTEL_FEED
+    INTEL_FEED,
+    PLUGINS_HUB
 }
 
 data class LauncherUiState(
@@ -73,7 +76,11 @@ data class LauncherUiState(
     val updateStatusText: String? = null,
     val weatherState: WeatherUiState = WeatherUiState.Loading,
     val calendarState: CalendarUiState = CalendarUiState(),
-    val intelFeedState: IntelFeedUiState = IntelFeedUiState.Loading
+    val intelFeedState: IntelFeedUiState = IntelFeedUiState.Loading,
+    val timerDurationMinutes: Int = 5,
+    val timerRemainingSeconds: Int = 5 * 60,
+    val timerRunning: Boolean = false,
+    val timerCompletedAlert: Boolean = false
 ) {
     /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
     fun resolveDefaultMusicApp(): AppInfo? {
@@ -101,6 +108,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val installedVersion = AppUpdater.getInstalledVersionName(application)
     private var lastSilentCheckAttemptMs = 0L
     private var downloadPollJob: Job? = null
+    private var timerJob: Job? = null
 
     private val _uiState = MutableStateFlow(LauncherUiState(installedVersion = installedVersion))
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -395,6 +403,173 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferences.setGestureSwipeLeftFeed(enabled)
         }
+    }
+
+    fun setLockScreenEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setLockScreenEnabled(enabled)
+        }
+    }
+
+    fun setLockPluginGuardian(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setLockPluginGuardian(enabled)
+        }
+    }
+
+    fun setLockPluginWeather(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setLockPluginWeather(enabled)
+        }
+    }
+
+    fun setLockPluginCalendar(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setLockPluginCalendar(enabled)
+        }
+    }
+
+    fun setLockPluginStatus(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setLockPluginStatus(enabled)
+        }
+    }
+
+    fun setPluginChecklistEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPluginChecklistEnabled(enabled)
+        }
+    }
+
+    fun setPluginCountdownEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPluginCountdownEnabled(enabled)
+        }
+    }
+
+    fun setPluginTimerEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPluginTimerEnabled(enabled)
+        }
+    }
+
+    fun setPluginArcadeEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPluginArcadeEnabled(enabled)
+        }
+    }
+
+    fun addChecklistItem(text: String) {
+        viewModelScope.launch {
+            preferences.addChecklistItem(text)
+        }
+    }
+
+    fun toggleChecklistItem(id: String) {
+        viewModelScope.launch {
+            preferences.toggleChecklistItem(id)
+        }
+    }
+
+    fun deleteChecklistItem(id: String) {
+        viewModelScope.launch {
+            preferences.deleteChecklistItem(id)
+        }
+    }
+
+    fun setCountdownLabel(label: String) {
+        viewModelScope.launch {
+            preferences.setCountdownLabel(label)
+        }
+    }
+
+    fun shiftCountdownTargetDays(deltaDays: Long) {
+        viewModelScope.launch {
+            preferences.shiftCountdownTargetDays(deltaDays)
+        }
+    }
+
+    fun resetCountdownToday() {
+        viewModelScope.launch {
+            preferences.setCountdownTargetEpochDay(LocalDate.now().toEpochDay())
+        }
+    }
+
+    fun updateArcadeHighScore(score: Int) {
+        if (score <= _uiState.value.settings.arcadeHighScore) return
+        viewModelScope.launch {
+            preferences.updateArcadeHighScore(score)
+        }
+    }
+
+    fun selectTimerPreset(minutes: Int) {
+        timerJob?.cancel()
+        _uiState.update {
+            it.copy(
+                timerDurationMinutes = minutes,
+                timerRemainingSeconds = minutes * 60,
+                timerRunning = false,
+                timerCompletedAlert = false
+            )
+        }
+    }
+
+    fun toggleTimerRunning() {
+        val current = _uiState.value
+        if (current.timerRunning) {
+            timerJob?.cancel()
+            _uiState.update { it.copy(timerRunning = false) }
+            return
+        }
+        val startSeconds = if (current.timerRemainingSeconds <= 0) {
+            current.timerDurationMinutes * 60
+        } else {
+            current.timerRemainingSeconds
+        }
+        _uiState.update {
+            it.copy(
+                timerRemainingSeconds = startSeconds,
+                timerRunning = true,
+                timerCompletedAlert = false
+            )
+        }
+        timerJob?.cancel()
+        timerJob = viewModelScope.launch {
+            while (isActive) {
+                delay(1000L)
+                val next = (_uiState.value.timerRemainingSeconds - 1).coerceAtLeast(0)
+                if (next == 0) {
+                    _uiState.update {
+                        it.copy(
+                            timerRemainingSeconds = 0,
+                            timerRunning = false,
+                            timerCompletedAlert = true
+                        )
+                    }
+                    if (_uiState.value.settings.roarSoundEnabled) {
+                        KaijuRoarSynthesizer.playRoar()
+                    }
+                    break
+                } else {
+                    _uiState.update { it.copy(timerRemainingSeconds = next) }
+                }
+            }
+        }
+    }
+
+    fun resetTimer() {
+        timerJob?.cancel()
+        _uiState.update {
+            it.copy(
+                timerRemainingSeconds = it.timerDurationMinutes * 60,
+                timerRunning = false,
+                timerCompletedAlert = false
+            )
+        }
+    }
+
+    fun dismissTimerAlert() {
+        _uiState.update { it.copy(timerCompletedAlert = false) }
     }
 
     fun openDefaultMusicApp() {

@@ -1,5 +1,6 @@
 package io.github.bigknoxy.dumbkaiju.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,34 +123,49 @@ fun WeatherTelemetryCard(
 
                                 is WeatherUiState.Ready -> {
                                     val data = weatherState.data
-                                    Row(
+                                    val feelsText = data.feelsLikeF?.let { "FEELS $it\u00B0" } ?: "FEELS --"
+                                    val windText = data.windSpeedMph?.let { "WIND $it MPH" } ?: "WIND --"
+                                    val precipText = data.precipProbPct?.let { "PRECIP $it%" } ?: "PRECIP --"
+                                    Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
                                     ) {
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            modifier = Modifier.weight(1f)
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Text(
+                                                    text = "${data.currentTempF}\u00B0F",
+                                                    style = MaterialTheme.typography.headlineMedium,
+                                                    color = palette.primary
+                                                )
+                                                Text(
+                                                    text = data.currentCondition,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = palette.accent,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                             Text(
-                                                text = "${data.currentTempF}\u00B0F",
-                                                style = MaterialTheme.typography.headlineMedium,
-                                                color = palette.primary
-                                            )
-                                            Text(
-                                                text = data.currentCondition,
+                                                text = "HI ${data.todayHighF}\u00B0 / LO ${data.todayLowF}\u00B0",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = palette.accent,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = palette.muted,
+                                                maxLines = 1
                                             )
                                         }
                                         Text(
-                                            text = "HI ${data.todayHighF}\u00B0 / LO ${data.todayLowF}\u00B0",
-                                            style = MaterialTheme.typography.labelMedium,
+                                            text = "$feelsText \u00B7 $windText \u00B7 $precipText",
+                                            style = MaterialTheme.typography.labelSmall,
                                             color = palette.muted,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -301,8 +317,9 @@ fun CalendarTelemetryCard(
                                 color = palette.accent
                             )
                             if (!calendarState.permissionRequired && calendarState.events.isNotEmpty()) {
+                                val count = calendarState.events.size
                                 Text(
-                                    text = "${calendarState.events.size} SCHEDULED",
+                                    text = if (count == 1) "1 EVENT" else "$count EVENTS",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = palette.muted
                                 )
@@ -330,27 +347,58 @@ fun CalendarTelemetryCard(
                                 )
                             } else {
                                 val next = calendarState.events.first()
-                                Row(
+                                val second = calendarState.events.getOrNull(1)
+                                val countdownBadge = formatEventCountdownBadge(next)
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Text(
-                                        text = formatEventTime(next),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.accent,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = next.title.uppercase(Locale.US),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = palette.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .background(palette.accent)
+                                                .padding(horizontal = 5.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = countdownBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.onPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        if (!next.allDay) {
+                                            Text(
+                                                text = formatEventTime(next),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.accent,
+                                                maxLines = 1
+                                            )
+                                        }
+                                        Text(
+                                            text = next.title.uppercase(Locale.US),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (second != null) {
+                                        Text(
+                                            text = "NEXT: ${formatEventTime(second)} // ${second.title.uppercase(Locale.US)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -441,7 +489,61 @@ fun CalendarTelemetryCard(
     }
 }
 
-private fun formatEventTime(event: CalendarEvent): String {
+fun formatEventCountdownBadge(
+    event: CalendarEvent,
+    nowMillis: Long = System.currentTimeMillis()
+): String {
+    val localToday = Calendar.getInstance().apply { timeInMillis = nowMillis }
+    val localTomorrow = Calendar.getInstance().apply {
+        timeInMillis = nowMillis
+        add(Calendar.DAY_OF_YEAR, 1)
+    }
+
+    if (event.allDay) {
+        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            timeInMillis = event.startMillis
+        }
+        val sameToday = utcCal.get(Calendar.YEAR) == localToday.get(Calendar.YEAR) &&
+            utcCal.get(Calendar.DAY_OF_YEAR) == localToday.get(Calendar.DAY_OF_YEAR)
+        val sameTomorrow = utcCal.get(Calendar.YEAR) == localTomorrow.get(Calendar.YEAR) &&
+            utcCal.get(Calendar.DAY_OF_YEAR) == localTomorrow.get(Calendar.DAY_OF_YEAR)
+        return when {
+            sameToday -> "NOW"
+            sameTomorrow -> "TOM"
+            else -> {
+                val dayFmt = SimpleDateFormat("EEE", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                dayFmt.format(Date(event.startMillis)).uppercase(Locale.US)
+            }
+        }
+    }
+
+    if (event.startMillis <= nowMillis && event.endMillis > nowMillis) {
+        return "NOW"
+    }
+
+    val diffMillis = (event.startMillis - nowMillis).coerceAtLeast(0L)
+    val diffMins = diffMillis / 60_000L
+    val diffHours = diffMillis / 3_600_000L
+    val eventCal = Calendar.getInstance().apply { timeInMillis = event.startMillis }
+    val sameToday = eventCal.get(Calendar.YEAR) == localToday.get(Calendar.YEAR) &&
+        eventCal.get(Calendar.DAY_OF_YEAR) == localToday.get(Calendar.DAY_OF_YEAR)
+    val sameTomorrow = eventCal.get(Calendar.YEAR) == localTomorrow.get(Calendar.YEAR) &&
+        eventCal.get(Calendar.DAY_OF_YEAR) == localTomorrow.get(Calendar.DAY_OF_YEAR)
+
+    return when {
+        diffMins < 60L -> "IN ${diffMins.coerceAtLeast(1L)}M"
+        sameToday -> "IN ${diffHours}H"
+        sameTomorrow -> "TOM"
+        else -> {
+            val dayFmt = SimpleDateFormat("EEE", Locale.US)
+            dayFmt.format(Date(event.startMillis)).uppercase(Locale.US)
+        }
+    }
+}
+
+fun formatEventTime(event: CalendarEvent): String {
     val localToday = Calendar.getInstance()
     val localTomorrow = Calendar.getInstance().apply {
         add(Calendar.DAY_OF_YEAR, 1)
