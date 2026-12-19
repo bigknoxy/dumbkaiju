@@ -2,10 +2,13 @@ package io.github.bigknoxy.dumbkaiju.ui.components
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -39,19 +42,20 @@ fun WeatherTelemetryCard(
     val pagerState = rememberPagerState(pageCount = { 2 })
 
     KaijuPanel(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(108.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.Top
         ) { page ->
             when (page) {
                 0 -> {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -78,69 +82,76 @@ fun WeatherTelemetryCard(
                             }
                         }
 
-                        when (weatherState) {
-                            WeatherUiState.Loading -> {
-                                Text(
-                                    text = "SYNCING ATMOSPHERIC TELEMETRY...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.muted
-                                )
-                            }
-
-                            is WeatherUiState.Error -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            when (weatherState) {
+                                WeatherUiState.Loading -> {
                                     Text(
-                                        text = "OFFLINE // ${weatherState.message}",
+                                        text = "SYNCING ATMOSPHERIC TELEMETRY...",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.muted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(end = 8.dp)
-                                    )
-                                    KaijuButton(
-                                        label = "[RETRY]",
-                                        onClick = onRefreshWeather
+                                        color = palette.muted
                                     )
                                 }
-                            }
 
-                            is WeatherUiState.Ready -> {
-                                val data = weatherState.data
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                                is WeatherUiState.Error -> {
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "${data.currentTempF}\u00B0F",
-                                            style = MaterialTheme.typography.headlineMedium,
-                                            color = palette.primary
-                                        )
-                                        Text(
-                                            text = data.currentCondition,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.accent,
+                                            text = "OFFLINE // ${weatherState.message}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.muted,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 8.dp)
+                                        )
+                                        KaijuButton(
+                                            label = "[RETRY]",
+                                            onClick = onRefreshWeather
                                         )
                                     }
-                                    Text(
-                                        text = "HI ${data.todayHighF}\u00B0 / LO ${data.todayLowF}\u00B0",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.muted,
-                                        maxLines = 1
-                                    )
+                                }
+
+                                is WeatherUiState.Ready -> {
+                                    val data = weatherState.data
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(
+                                                text = "${data.currentTempF}\u00B0F",
+                                                style = MaterialTheme.typography.headlineMedium,
+                                                color = palette.primary
+                                            )
+                                            Text(
+                                                text = data.currentCondition,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = palette.accent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = "HI ${data.todayHighF}\u00B0 / LO ${data.todayLowF}\u00B0",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.muted,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -149,8 +160,7 @@ fun WeatherTelemetryCard(
 
                 else -> {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -170,64 +180,78 @@ fun WeatherTelemetryCard(
                             )
                         }
 
-                        when (weatherState) {
-                            WeatherUiState.Loading -> {
-                                Text(
-                                    text = "LOADING 3-DAY EXTENDED FORECAST...",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.muted
-                                )
-                            }
-
-                            is WeatherUiState.Error -> {
-                                Text(
-                                    text = "FORECAST UNAVAILABLE // ${weatherState.message}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            is WeatherUiState.Ready -> {
-                                val days = weatherState.data.extendedDays
-                                if (days.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            when (weatherState) {
+                                WeatherUiState.Loading -> {
                                     Text(
-                                        text = "NO EXTENDED FORECAST DATA",
+                                        text = "LOADING 3-DAY EXTENDED FORECAST...",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = palette.muted
                                     )
-                                } else {
-                                    days.forEach { day ->
-                                        Row(
+                                }
+
+                                is WeatherUiState.Error -> {
+                                    Text(
+                                        text = "FORECAST UNAVAILABLE // ${weatherState.message}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+
+                                is WeatherUiState.Ready -> {
+                                    val days = weatherState.data.extendedDays
+                                    if (days.isEmpty()) {
+                                        Text(
+                                            text = "NO EXTENDED FORECAST DATA",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.muted
+                                        )
+                                    } else {
+                                        Column(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(
-                                                    text = day.dayLabel,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = palette.primary,
-                                                    modifier = Modifier.widthIn(min = 36.dp)
-                                                )
-                                                Text(
-                                                    text = day.conditionLabel,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.muted,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
+                                            days.take(3).forEach { day ->
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.weight(1f)
+                                                    ) {
+                                                        Text(
+                                                            text = day.dayLabel,
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = palette.primary,
+                                                            maxLines = 1,
+                                                            modifier = Modifier.widthIn(min = 36.dp)
+                                                        )
+                                                        Text(
+                                                            text = day.conditionLabel,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = palette.muted,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "${day.highTempF}\u00B0/${day.lowTempF}\u00B0",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = palette.primary,
+                                                        maxLines = 1
+                                                    )
+                                                }
                                             }
-                                            Text(
-                                                text = "${day.highTempF}\u00B0/${day.lowTempF}\u00B0",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = palette.primary
-                                            )
                                         }
                                     }
                                 }
@@ -251,19 +275,20 @@ fun CalendarTelemetryCard(
     val pagerState = rememberPagerState(pageCount = { 2 })
 
     KaijuPanel(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(118.dp),
         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxSize(),
             verticalAlignment = Alignment.Top
         ) { page ->
             when (page) {
                 0 -> {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -284,41 +309,49 @@ fun CalendarTelemetryCard(
                             }
                         }
 
-                        if (calendarState.permissionRequired) {
-                            KaijuButton(
-                                label = "[GRANT CALENDAR ACCESS]",
-                                onClick = onRequestCalendarPermission,
-                                accent = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (calendarState.events.isEmpty()) {
-                            Text(
-                                text = "NO UPCOMING EVENTS",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted
-                            )
-                        } else {
-                            val next = calendarState.events.first()
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = formatEventTime(next),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.accent
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (calendarState.permissionRequired) {
+                                KaijuButton(
+                                    label = "[GRANT CALENDAR ACCESS]",
+                                    onClick = onRequestCalendarPermission,
+                                    accent = true,
+                                    modifier = Modifier.fillMaxWidth()
                                 )
+                            } else if (calendarState.events.isEmpty()) {
                                 Text(
-                                    text = next.title.uppercase(Locale.US),
+                                    text = "NO UPCOMING EVENTS",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = palette.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
+                                    color = palette.muted
                                 )
+                            } else {
+                                val next = calendarState.events.first()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = formatEventTime(next),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accent,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = next.title.uppercase(Locale.US),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -326,8 +359,7 @@ fun CalendarTelemetryCard(
 
                 else -> {
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        modifier = Modifier.fillMaxSize()
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -349,40 +381,56 @@ fun CalendarTelemetryCard(
                             }
                         }
 
-                        if (calendarState.permissionRequired) {
-                            KaijuButton(
-                                label = "[GRANT CALENDAR ACCESS]",
-                                onClick = onRequestCalendarPermission,
-                                accent = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        } else if (calendarState.events.isEmpty()) {
-                            Text(
-                                text = "NO UPCOMING EVENTS",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.muted
-                            )
-                        } else {
-                            calendarState.events.take(4).forEach { event ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                        val hasEvents = !calendarState.permissionRequired && calendarState.events.isNotEmpty()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = if (hasEvents) Alignment.TopStart else Alignment.CenterStart
+                        ) {
+                            if (calendarState.permissionRequired) {
+                                KaijuButton(
+                                    label = "[GRANT CALENDAR ACCESS]",
+                                    onClick = onRequestCalendarPermission,
+                                    accent = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            } else if (calendarState.events.isEmpty()) {
+                                Text(
+                                    text = "NO UPCOMING EVENTS",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(
-                                        text = formatEventTime(event),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.accent,
-                                        modifier = Modifier.widthIn(min = 68.dp)
-                                    )
-                                    Text(
-                                        text = event.title.uppercase(Locale.US),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
+                                    calendarState.events.take(4).forEach { event ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = formatEventTime(event),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.accent,
+                                                maxLines = 1,
+                                                modifier = Modifier.widthIn(min = 68.dp)
+                                            )
+                                            Text(
+                                                text = event.title.uppercase(Locale.US),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = palette.primary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

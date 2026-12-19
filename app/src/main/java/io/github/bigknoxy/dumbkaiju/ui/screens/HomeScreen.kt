@@ -49,9 +49,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +74,9 @@ import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
 import io.github.bigknoxy.dumbkaiju.ui.components.WeatherTelemetryCard
 import io.github.bigknoxy.dumbkaiju.ui.components.formatDuration
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuPalette
+import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
+import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.versionedHeaderBadge
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -330,112 +335,113 @@ fun HomeScreen(
             }
         }
 
-        // Scrollable Middle Telemetry, Apps & Media Content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            if (uiState.availableUpdate != null) {
-                val updateLabel = if (uiState.isDownloadingUpdate) {
-                    "[DOWNLOADING ${uiState.downloadProgress ?: 0}%]"
-                } else {
-                    "[UPDATE v${uiState.availableUpdate.version} READY — TAP TO INSTALL]"
-                }
-                KaijuPanel(
-                    accentBorder = true,
-                    backgroundColor = palette.surfaceElevated,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !uiState.isDownloadingUpdate, onClick = onInstallUpdate)
+        // Optional Update / Status Banners & Telemetry Cards
+        if (uiState.availableUpdate != null) {
+            val updateLabel = if (uiState.isDownloadingUpdate) {
+                "[DOWNLOADING ${uiState.downloadProgress ?: 0}%]"
+            } else {
+                "[UPDATE v${uiState.availableUpdate.version} READY — TAP TO INSTALL]"
+            }
+            KaijuPanel(
+                accentBorder = true,
+                backgroundColor = palette.surfaceElevated,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 7.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !uiState.isDownloadingUpdate, onClick = onInstallUpdate)
+            ) {
+                Text(
+                    text = updateLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (uiState.statusMessage != null) {
+            KaijuPanel(
+                accentBorder = true,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(onClick = onDismissStatus)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = updateLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        text = "> ${uiState.statusMessage}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = palette.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "[X]",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
                     )
                 }
             }
+        }
 
-            if (uiState.statusMessage != null) {
-                KaijuPanel(
-                    accentBorder = true,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+        if (uiState.settings.showWeatherCard) {
+            WeatherTelemetryCard(
+                weatherState = uiState.weatherState,
+                onRefreshWeather = onRefreshWeather,
+                onRequestLocationPermission = {
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+            )
+        }
+
+        if (uiState.settings.showCalendarCard) {
+            CalendarTelemetryCard(
+                calendarState = uiState.calendarState,
+                onRequestCalendarPermission = {
+                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                },
+                onRefreshCalendar = onRefreshCalendar
+            )
+        }
+
+        // User-curated Essential Apps (List or Themed 4-Column Icon Grid)
+        KaijuPanel(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            contentPadding = PaddingValues(10.dp)
+        ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ESSENTIAL CHANNELS [${uiState.essentialApps.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}]",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Text(
+                        text = "HOLD TO UNPIN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .combinedClickable(onClick = onDismissStatus)
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "> ${uiState.statusMessage}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.accent,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "[X]",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted
-                        )
-                    }
-                }
-            }
-
-            if (uiState.settings.showWeatherCard) {
-                WeatherTelemetryCard(
-                    weatherState = uiState.weatherState,
-                    onRefreshWeather = onRefreshWeather,
-                    onRequestLocationPermission = {
-                        locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                    }
-                )
-            }
-
-            if (uiState.settings.showCalendarCard) {
-                CalendarTelemetryCard(
-                    calendarState = uiState.calendarState,
-                    onRequestCalendarPermission = {
-                        calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                    },
-                    onRefreshCalendar = onRefreshCalendar
-                )
-            }
-
-            // User-curated Essential Apps (List or Themed 4-Column Icon Grid)
-            KaijuPanel(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(10.dp)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "ESSENTIAL CHANNELS [${uiState.essentialApps.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}]",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.accent
-                        )
-                        Text(
-                            text = "HOLD TO UNPIN",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
                     if (uiState.essentialApps.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -537,68 +543,68 @@ fun HomeScreen(
                     }
                 }
             }
+        }
 
-            // Compact Retro Media Control Bar
-            val resolvedMusicApp = uiState.resolveDefaultMusicApp()
-            val mediaAppLabel = resolvedMusicApp?.label?.uppercase(Locale.US)
-                ?: uiState.settings.defaultMusicPackage
-                    .takeIf { it.isNotBlank() }
-                    ?.uppercase(Locale.US)
-                ?: "NO AUDIO APP"
+        // Compact Retro Media Control Bar (pinned directly above Bottom Thumb-Access Dock)
+        val resolvedMusicApp = uiState.resolveDefaultMusicApp()
+        val mediaAppLabel = resolvedMusicApp?.label?.uppercase(Locale.US)
+            ?: uiState.settings.defaultMusicPackage
+                .takeIf { it.isNotBlank() }
+                ?.uppercase(Locale.US)
+            ?: "NO AUDIO APP"
 
-            KaijuPanel(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
+        KaijuPanel(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenDefaultMusicApp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "MEDIA // $mediaAppLabel",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenDefaultMusicApp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "MEDIA // $mediaAppLabel",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    )
+                    KaijuButton(
+                        label = "[OPEN]",
+                        onClick = onOpenDefaultMusicApp,
+                        accent = true
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (uiState.isMusicActive) "STREAM: ACTIVE" else "STREAM: STANDBY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (uiState.isMusicActive) palette.accent else palette.muted
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KaijuButton(
+                            label = "[<<]",
+                            onClick = onMediaPrevious
                         )
                         KaijuButton(
-                            label = "[OPEN]",
-                            onClick = onOpenDefaultMusicApp,
-                            accent = true
+                            label = "[>/||]",
+                            onClick = onMediaPlayPause,
+                            accent = uiState.isMusicActive
                         )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = if (uiState.isMusicActive) "STREAM: ACTIVE" else "STREAM: STANDBY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.isMusicActive) palette.accent else palette.muted
+                        KaijuButton(
+                            label = "[>>]",
+                            onClick = onMediaNext
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            KaijuButton(
-                                label = "[<<]",
-                                onClick = onMediaPrevious
-                            )
-                            KaijuButton(
-                                label = "[>/||]",
-                                onClick = onMediaPlayPause,
-                                accent = uiState.isMusicActive
-                            )
-                            KaijuButton(
-                                label = "[>>]",
-                                onClick = onMediaNext
-                            )
-                        }
                     }
                 }
             }
@@ -661,6 +667,7 @@ private fun EssentialIconTile(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
+    val themeMode = LocalKaijuThemeMode.current
     val context = LocalContext.current
     val iconBitmap by produceState<ImageBitmap?>(
         initialValue = AppIconCache.getCached(app.packageName),
@@ -670,37 +677,114 @@ private fun EssentialIconTile(
             value = AppIconCache.loadIcon(context, app.packageName)
         }
     }
-    val cornerColor = if (isRestricted) palette.accent else palette.primary
+
+    val tileModifier = when (themeMode) {
+        KaijuThemeMode.SHOWA_CRT -> {
+            val reticleColor = if (isRestricted) palette.accent else palette.primary
+            val borderColor = if (isRestricted) palette.accent else Color(0xFF1F6B1F)
+            modifier
+                .background(Color(0xFF041204))
+                .border(width = 1.dp, color = borderColor)
+                .drawBehind {
+                    val len = 5.5.dp.toPx()
+                    val stroke = 1.5.dp.toPx()
+                    val inset = stroke / 2f
+                    val w = size.width
+                    val h = size.height
+                    // ┌ top-left reticle tick
+                    drawLine(reticleColor, Offset(inset, inset), Offset(len, inset), strokeWidth = stroke)
+                    drawLine(reticleColor, Offset(inset, inset), Offset(inset, len), strokeWidth = stroke)
+                    // ┐ top-right reticle tick
+                    drawLine(reticleColor, Offset(w - len, inset), Offset(w - inset, inset), strokeWidth = stroke)
+                    drawLine(reticleColor, Offset(w - inset, inset), Offset(w - inset, len), strokeWidth = stroke)
+                    // └ bottom-left reticle tick
+                    drawLine(reticleColor, Offset(inset, h - inset), Offset(len, h - inset), strokeWidth = stroke)
+                    drawLine(reticleColor, Offset(inset, h - len), Offset(inset, h - inset), strokeWidth = stroke)
+                    // ┘ bottom-right reticle tick
+                    drawLine(reticleColor, Offset(w - len, h - inset), Offset(w - inset, h - inset), strokeWidth = stroke)
+                    drawLine(reticleColor, Offset(w - inset, h - len), Offset(w - inset, h - inset), strokeWidth = stroke)
+                }
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+        }
+
+        KaijuThemeMode.HEISEI_SHIN -> {
+            val warningRed = Color(0xFFE60012)
+            val borderColor = if (isRestricted) warningRed else palette.border
+            modifier
+                .background(Color(0xFF0D0D0D))
+                .border(width = 1.dp, color = borderColor)
+                .drawBehind {
+                    val notch = 7.dp.toPx()
+                    val topLeftNotch = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(notch, 0f)
+                        lineTo(0f, notch)
+                        close()
+                    }
+                    drawPath(topLeftNotch, color = warningRed)
+                    if (isRestricted) {
+                        val bottomRightNotch = Path().apply {
+                            moveTo(size.width, size.height)
+                            lineTo(size.width - notch, size.height)
+                            lineTo(size.width, size.height - notch)
+                            close()
+                        }
+                        drawPath(bottomRightNotch, color = warningRed)
+                    }
+                }
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 4.dp, vertical = 8.dp)
+        }
+
+        KaijuThemeMode.PIXEL_8BIT -> {
+            val outerBezelColor = Color(0xFF0F380F)
+            val innerBezelColor = if (isRestricted) Color(0xFF0F380F) else Color(0xFF306230)
+            modifier
+                .background(Color(0xFF9BBC0F))
+                .border(width = 2.dp, color = outerBezelColor)
+                .padding(2.dp)
+                .background(Color(0xFF8BAC0F))
+                .border(width = if (isRestricted) 1.5.dp else 1.dp, color = innerBezelColor)
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 3.dp, vertical = 6.dp)
+        }
+    }
+
+    val labelColor = when (themeMode) {
+        KaijuThemeMode.PIXEL_8BIT -> Color(0xFF0F380F)
+        KaijuThemeMode.HEISEI_SHIN -> if (isRestricted) Color(0xFFE60012) else Color(0xFFFFFFFF)
+        KaijuThemeMode.SHOWA_CRT -> if (isRestricted) palette.accent else palette.primary
+    }
 
     Column(
-        modifier = modifier
-            .background(palette.surfaceElevated)
-            .border(
-                width = palette.borderWidthDp.dp,
-                color = if (isRestricted) palette.accent else palette.border
-            )
-            .drawBehind {
-                val len = 5.dp.toPx()
-                val stroke = 1.5.dp.toPx()
-                val w = size.width
-                val h = size.height
-                // Top-left corner bracket
-                drawLine(cornerColor, Offset(0f, 0f), Offset(len, 0f), strokeWidth = stroke)
-                drawLine(cornerColor, Offset(0f, 0f), Offset(0f, len), strokeWidth = stroke)
-                // Bottom-right corner bracket
-                drawLine(cornerColor, Offset(w - len, h), Offset(w, h), strokeWidth = stroke)
-                drawLine(cornerColor, Offset(w, h - len), Offset(w, h), strokeWidth = stroke)
-            }
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = onLongClick
-            )
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+        modifier = tileModifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
-            modifier = Modifier.size(38.dp),
+            modifier = Modifier
+                .size(38.dp)
+                .then(
+                    if (themeMode == KaijuThemeMode.SHOWA_CRT) {
+                        Modifier.drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color(0x4D33FF33),
+                                        Color(0x1833FF33),
+                                        Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = size.minDimension * 0.72f
+                                ),
+                                radius = size.minDimension * 0.72f
+                            )
+                        }
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center
         ) {
             if (iconBitmap != null) {
@@ -729,7 +813,8 @@ private fun EssentialIconTile(
         Text(
             text = app.label.uppercase(Locale.US),
             style = MaterialTheme.typography.labelSmall,
-            color = if (isRestricted) palette.accent else palette.primary,
+            fontWeight = if (themeMode == KaijuThemeMode.PIXEL_8BIT) FontWeight.Bold else FontWeight.Medium,
+            color = labelColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -739,19 +824,19 @@ private fun EssentialIconTile(
 }
 
 private fun buildThemeIconColorFilter(palette: KaijuPalette): ColorFilter {
-    val dark = if (palette.isLightBackground) palette.primary else palette.surface
-    val light = if (palette.isLightBackground) palette.background else palette.primary
+    val lowLumColor = if (palette.isLightBackground) palette.background else palette.surface
+    val highLumColor = palette.primary
     val lr = 0.2126f
     val lg = 0.7152f
     val lb = 0.0722f
-    val dr = light.red - dark.red
-    val dg = light.green - dark.green
-    val db = light.blue - dark.blue
+    val dr = highLumColor.red - lowLumColor.red
+    val dg = highLumColor.green - lowLumColor.green
+    val db = highLumColor.blue - lowLumColor.blue
     val matrix = ColorMatrix(
         floatArrayOf(
-            lr * dr, lg * dr, lb * dr, 0f, dark.red * 255f,
-            lr * dg, lg * dg, lb * dg, 0f, dark.green * 255f,
-            lr * db, lg * db, lb * db, 0f, dark.blue * 255f,
+            lr * dr, lg * dr, lb * dr, 0f, lowLumColor.red * 255f,
+            lr * dg, lg * dg, lb * dg, 0f, lowLumColor.green * 255f,
+            lr * db, lg * db, lb * db, 0f, lowLumColor.blue * 255f,
             0f, 0f, 0f, 1f, 0f
         )
     )
