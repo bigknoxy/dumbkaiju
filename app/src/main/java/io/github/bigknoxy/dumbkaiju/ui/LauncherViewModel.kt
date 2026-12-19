@@ -272,6 +272,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun createFolder(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            preferences.createFolder(trimmed)
+            _uiState.update { it.copy(statusMessage = "FOLDER CREATED: ${trimmed.uppercase(Locale.US)}") }
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            preferences.deleteFolder(folderId)
+            _uiState.update { it.copy(statusMessage = "FOLDER DELETED") }
+        }
+    }
+
+    fun toggleAppInFolder(folderId: String, packageName: String) {
+        viewModelScope.launch {
+            preferences.toggleAppInFolder(folderId, packageName)
+        }
+    }
+
     fun setThemeMode(mode: KaijuThemeMode) {
         viewModelScope.launch {
             preferences.setThemeMode(mode)

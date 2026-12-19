@@ -219,6 +219,9 @@ private fun DumbKaijuApp(
                         onSavePauseCode = viewModel::setPauseCode,
                         onToggleEssential = viewModel::toggleEssential,
                         onToggleRestricted = viewModel::toggleRestricted,
+                        onCreateFolder = viewModel::createFolder,
+                        onDeleteFolder = viewModel::deleteFolder,
+                        onToggleAppInFolder = viewModel::toggleAppInFolder,
                         onCheckForUpdates = viewModel::checkForUpdatesManual,
                         onDownloadAndInstallUpdate = viewModel::downloadAndInstallUpdate
                     )

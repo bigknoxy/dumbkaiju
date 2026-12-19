@@ -14,6 +14,9 @@ import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dumbkaiju_prefs")
 
@@ -22,6 +25,12 @@ enum class EssentialAppsViewMode {
     ICONS
 }
 
+data class AppFolder(
+    val id: String,
+    val name: String,
+    val packageNames: List<String> = emptyList()
+)
+
 data class LauncherSettings(
     val themeMode: KaijuThemeMode = KaijuThemeMode.SHOWA_CRT,
     val scanlinesEnabled: Boolean = true,
@@ -29,6 +38,7 @@ data class LauncherSettings(
     val roarSoundEnabled: Boolean = true,
     val pagerModeActive: Boolean = false,
     val essentialPackages: Set<String> = emptySet(),
+    val appFolders: List<AppFolder> = emptyList(),
     val restrictedPackages: Set<String> = emptySet(),
     val pauseCodeEnabled: Boolean = true,
     val pauseCodeLength: Int = 4,
@@ -45,7 +55,7 @@ data class LauncherSettings(
 ) {
     companion object {
         const val DEFAULT_PAUSE_CODE = "1954"
-        const val MAX_ESSENTIAL_SLOTS = 8
+        const val MAX_ESSENTIAL_SLOTS = 12
         val VALID_CODE_LENGTHS = listOf(4, 6, 8)
     }
 }
@@ -59,6 +69,7 @@ class LauncherPreferences(private val context: Context) {
         val ROAR_SOUND_ENABLED = booleanPreferencesKey("roar_sound_enabled")
         val PAGER_MODE_ACTIVE = booleanPreferencesKey("pager_mode_active")
         val ESSENTIAL_PACKAGES = stringSetPreferencesKey("essential_packages")
+        val APP_FOLDERS = stringPreferencesKey("app_folders")
         val RESTRICTED_PACKAGES = stringSetPreferencesKey("restricted_packages")
         val PAUSE_CODE_ENABLED = booleanPreferencesKey("pause_code_enabled")
         val PAUSE_CODE_LENGTH = intPreferencesKey("pause_code_length")
@@ -95,6 +106,7 @@ class LauncherPreferences(private val context: Context) {
             roarSoundEnabled = prefs[Keys.ROAR_SOUND_ENABLED] ?: true,
             pagerModeActive = prefs[Keys.PAGER_MODE_ACTIVE] ?: false,
             essentialPackages = prefs[Keys.ESSENTIAL_PACKAGES] ?: emptySet(),
+            appFolders = parseFoldersJson(prefs[Keys.APP_FOLDERS]),
             restrictedPackages = prefs[Keys.RESTRICTED_PACKAGES] ?: emptySet(),
             pauseCodeEnabled = prefs[Keys.PAUSE_CODE_ENABLED] ?: true,
             pauseCodeLength = codeLength,
@@ -206,6 +218,48 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun createFolder(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = parseFoldersJson(prefs[Keys.APP_FOLDERS]).toMutableList()
+            current.add(
+                AppFolder(
+                    id = UUID.randomUUID().toString(),
+                    name = trimmed,
+                    packageNames = emptyList()
+                )
+            )
+            prefs[Keys.APP_FOLDERS] = serializeFoldersJson(current)
+        }
+    }
+
+    suspend fun deleteFolder(folderId: String) {
+        context.dataStore.edit { prefs ->
+            val updated = parseFoldersJson(prefs[Keys.APP_FOLDERS])
+                .filterNot { it.id == folderId }
+            prefs[Keys.APP_FOLDERS] = serializeFoldersJson(updated)
+        }
+    }
+
+    suspend fun toggleAppInFolder(folderId: String, packageName: String) {
+        context.dataStore.edit { prefs ->
+            val updated = parseFoldersJson(prefs[Keys.APP_FOLDERS]).map { folder ->
+                if (folder.id != folderId) {
+                    folder
+                } else {
+                    val nextPackages = if (packageName in folder.packageNames) {
+                        folder.packageNames - packageName
+                    } else {
+                        folder.packageNames + packageName
+                    }
+                    folder.copy(packageNames = nextPackages)
+                }
+            }
+            prefs[Keys.APP_FOLDERS] = serializeFoldersJson(updated)
+        }
+    }
+
     suspend fun setPauseCodeEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.PAUSE_CODE_ENABLED] = enabled
@@ -283,5 +337,46 @@ class LauncherPreferences(private val context: Context) {
                 }
             }.take(targetLength)
         }
+    }
+
+    private fun parseFoldersJson(raw: String?): List<AppFolder> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            buildList {
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val id = obj.optString("id").trim()
+                    val name = obj.optString("name").trim()
+                    if (id.isEmpty() || name.isEmpty()) continue
+                    val pkgsJson = obj.optJSONArray("packageNames")
+                    val pkgs = buildList {
+                        if (pkgsJson != null) {
+                            val seen = HashSet<String>()
+                            for (j in 0 until pkgsJson.length()) {
+                                val pkg = pkgsJson.optString(j).trim()
+                                if (pkg.isNotEmpty() && seen.add(pkg)) {
+                                    add(pkg)
+                                }
+                            }
+                        }
+                    }
+                    add(AppFolder(id = id, name = name, packageNames = pkgs))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun serializeFoldersJson(folders: List<AppFolder>): String {
+        val array = JSONArray()
+        folders.forEach { folder ->
+            val obj = JSONObject().apply {
+                put("id", folder.id)
+                put("name", folder.name)
+                put("packageNames", JSONArray(folder.packageNames))
+            }
+            array.put(obj)
+        }
+        return array.toString()
     }
 }

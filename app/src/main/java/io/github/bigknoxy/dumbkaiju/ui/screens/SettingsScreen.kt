@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,6 +78,9 @@ fun SettingsScreen(
     onSavePauseCode: (String) -> Unit,
     onToggleEssential: (String) -> Unit,
     onToggleRestricted: (String) -> Unit,
+    onCreateFolder: (String) -> Unit,
+    onDeleteFolder: (String) -> Unit,
+    onToggleAppInFolder: (String, String) -> Unit,
     onCheckForUpdates: () -> Unit,
     onDownloadAndInstallUpdate: () -> Unit,
     modifier: Modifier = Modifier
@@ -90,6 +94,9 @@ fun SettingsScreen(
     }
     var codeError by remember { mutableStateOf<String?>(null) }
     var showAppListsDialog by remember { mutableStateOf(false) }
+    var folderNameDraft by remember { mutableStateOf("") }
+    var expandedFolderId by remember { mutableStateOf<String?>(null) }
+    var folderAppQuery by remember { mutableStateOf("") }
 
     var isPreviewRoaring by remember { mutableStateOf(false) }
     var previewRoarCount by remember { mutableIntStateOf(0) }
@@ -647,6 +654,206 @@ fun SettingsScreen(
                         onClick = { showAppListsDialog = true },
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+            }
+
+            // Home Folders
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(12.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "HOME FOLDERS [${settings.appFolders.size}]",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(palette.surfaceElevated)
+                                .border(width = palette.borderWidthDp.dp, color = palette.border)
+                                .padding(horizontal = 10.dp, vertical = 9.dp)
+                        ) {
+                            if (folderNameDraft.isEmpty()) {
+                                Text(
+                                    text = "WORK, SOCIAL, TOOLS...",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = folderNameDraft,
+                                onValueChange = { folderNameDraft = it.take(24) },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.primary),
+                                cursorBrush = SolidColor(palette.primary),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        KaijuButton(
+                            label = "[+ CREATE FOLDER]",
+                            onClick = {
+                                val trimmed = folderNameDraft.trim()
+                                if (trimmed.isNotEmpty()) {
+                                    onCreateFolder(trimmed)
+                                    folderNameDraft = ""
+                                }
+                            },
+                            accent = true,
+                            enabled = folderNameDraft.trim().isNotEmpty()
+                        )
+                    }
+
+                    if (settings.appFolders.isEmpty()) {
+                        Text(
+                            text = "NO FOLDERS CREATED",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    } else {
+                        settings.appFolders.forEach { folder ->
+                            val isExpanded = expandedFolderId == folder.id
+                            val folderPkgSet = remember(folder.packageNames) { folder.packageNames.toSet() }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(palette.surface)
+                                    .border(
+                                        width = palette.borderWidthDp.dp,
+                                        color = if (isExpanded) palette.accent else palette.border
+                                    )
+                                    .padding(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "[DIR] ${folder.name.uppercase(Locale.US)} (${folder.packageNames.size})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isExpanded) palette.accent else palette.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable {
+                                                expandedFolderId = if (isExpanded) null else folder.id
+                                                folderAppQuery = ""
+                                            }
+                                    )
+                                    KaijuButton(
+                                        label = if (isExpanded) "[HIDE]" else "[APPS]",
+                                        onClick = {
+                                            expandedFolderId = if (isExpanded) null else folder.id
+                                            folderAppQuery = ""
+                                        },
+                                        filled = isExpanded
+                                    )
+                                    KaijuButton(
+                                        label = "[DEL]",
+                                        onClick = {
+                                            if (isExpanded) expandedFolderId = null
+                                            onDeleteFolder(folder.id)
+                                        },
+                                        accent = true
+                                    )
+                                }
+
+                                if (isExpanded) {
+                                    val filteredApps = remember(uiState.installedApps, folderAppQuery) {
+                                        val q = folderAppQuery.trim()
+                                        if (q.isEmpty()) {
+                                            uiState.installedApps
+                                        } else {
+                                            uiState.installedApps.filter {
+                                                it.label.contains(q, ignoreCase = true)
+                                            }
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(palette.surfaceElevated)
+                                            .border(width = palette.borderWidthDp.dp, color = palette.border)
+                                            .padding(horizontal = 8.dp, vertical = 7.dp)
+                                    ) {
+                                        if (folderAppQuery.isEmpty()) {
+                                            Text(
+                                                text = "FILTER APPS...",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.muted
+                                            )
+                                        }
+                                        BasicTextField(
+                                            value = folderAppQuery,
+                                            onValueChange = { folderAppQuery = it },
+                                            singleLine = true,
+                                            textStyle = MaterialTheme.typography.labelMedium.copy(color = palette.primary),
+                                            cursorBrush = SolidColor(palette.primary),
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    LazyColumn(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(210.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        items(
+                                            items = filteredApps,
+                                            key = { "${folder.id}_${it.packageName}" }
+                                        ) { app ->
+                                            val inFolder = app.packageName in folderPkgSet
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .background(
+                                                        if (inFolder) palette.surfaceElevated else palette.background
+                                                    )
+                                                    .border(
+                                                        width = palette.borderWidthDp.dp,
+                                                        color = if (inFolder) palette.accent else palette.border
+                                                    )
+                                                    .clickable {
+                                                        onToggleAppInFolder(folder.id, app.packageName)
+                                                    }
+                                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = app.label.uppercase(Locale.US),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = if (inFolder) palette.accent else palette.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(end = 8.dp)
+                                                )
+                                                Text(
+                                                    text = if (inFolder) "[*]" else "[ ]",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = if (inFolder) palette.accent else palette.muted
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
