@@ -22,18 +22,24 @@ import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
 import io.github.bigknoxy.dumbkaiju.data.UpdateCheckResult
+import io.github.bigknoxy.dumbkaiju.data.UpdateDownloadStatus
 import io.github.bigknoxy.dumbkaiju.data.UsageStatsHelper
 import io.github.bigknoxy.dumbkaiju.data.WearSyncManager
 import io.github.bigknoxy.dumbkaiju.data.WeatherRepository
 import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 enum class LauncherScreen {
@@ -94,6 +100,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val installedVersion = AppUpdater.getInstalledVersionName(application)
     private var lastSilentCheckAttemptMs = 0L
+    private var downloadPollJob: Job? = null
 
     private val _uiState = MutableStateFlow(LauncherUiState(installedVersion = installedVersion))
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -127,6 +134,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun refreshAll() {
         refreshPermissionsAndMedia()
         refreshTelemetry()
+        resumeOrSyncActiveDownload()
         viewModelScope.launch {
             val apps = appRepository.loadLaunchableApps()
             val detectedMusicApps = appRepository.detectMusicApps(apps)
@@ -522,45 +530,161 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
 
-            val result = AppUpdater.downloadAndInstallUpdate(
-                context = getApplication(),
-                apkUrl = update.apkUrl,
-                onProgress = { progress ->
-                    _uiState.update { it.copy(downloadProgress = progress) }
-                }
-            )
+            val downloadId = withContext(Dispatchers.IO) {
+                runCatching {
+                    AppUpdater.enqueueUpdateDownload(getApplication(), update.apkUrl)
+                }.getOrNull()
+            }
 
-            when (result) {
-                DownloadInstallResult.InstallerLaunched -> {
+            if (downloadId == null || downloadId <= 0L) {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        downloadProgress = null,
+                        statusMessage = "UPDATE FAILED: UNABLE TO START DOWNLOAD",
+                        updateStatusText = "UPDATE FAILED: UNABLE TO START DOWNLOAD"
+                    )
+                }
+                return@launch
+            }
+
+            startDownloadPolling(downloadId = downloadId, targetVersion = update.version)
+        }
+    }
+
+    private fun resumeOrSyncActiveDownload() {
+        if (downloadPollJob?.isActive == true) return
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val activeDownloadId = AppUpdater.getActiveDownloadId(context)
+            if (activeDownloadId <= 0L) {
+                if (_uiState.value.isDownloadingUpdate) {
                     _uiState.update {
-                        it.copy(
-                            isDownloadingUpdate = false,
-                            downloadProgress = null,
-                            statusMessage = "INSTALLER LAUNCHED FOR v${update.version}"
-                        )
+                        it.copy(isDownloadingUpdate = false, downloadProgress = null)
                     }
                 }
+                return@launch
+            }
 
-                DownloadInstallResult.PermissionRequired -> {
+            val targetVersion = _uiState.value.availableUpdate?.version
+            val downloadState = withContext(Dispatchers.IO) {
+                AppUpdater.queryDownloadStatus(context, activeDownloadId)
+            }
+            when (downloadState.status) {
+                UpdateDownloadStatus.PENDING,
+                UpdateDownloadStatus.RUNNING -> {
                     _uiState.update {
                         it.copy(
-                            isDownloadingUpdate = false,
-                            downloadProgress = null,
-                            statusMessage = "ALLOW INSTALL UNKNOWN APPS & TAP UPDATE AGAIN"
+                            isDownloadingUpdate = true,
+                            downloadProgress = downloadState.progressPercent
                         )
                     }
+                    startDownloadPolling(downloadId = activeDownloadId, targetVersion = targetVersion)
                 }
 
-                is DownloadInstallResult.Error -> {
-                    _uiState.update {
-                        it.copy(
-                            isDownloadingUpdate = false,
-                            downloadProgress = null,
-                            statusMessage = "UPDATE FAILED: ${result.message}"
-                        )
-                    }
+                UpdateDownloadStatus.SUCCESSFUL -> {
+                    handleDownloadSuccess(context, activeDownloadId, targetVersion)
+                }
+
+                UpdateDownloadStatus.FAILED -> {
+                    handleDownloadFailure(context, activeDownloadId, downloadState.errorMessage)
                 }
             }
+        }
+    }
+
+    private fun startDownloadPolling(downloadId: Long, targetVersion: String?) {
+        downloadPollJob?.cancel()
+        downloadPollJob = viewModelScope.launch {
+            val context = getApplication<Application>()
+            while (isActive) {
+                val downloadState = withContext(Dispatchers.IO) {
+                    AppUpdater.queryDownloadStatus(context, downloadId)
+                }
+                when (downloadState.status) {
+                    UpdateDownloadStatus.PENDING,
+                    UpdateDownloadStatus.RUNNING -> {
+                        _uiState.update {
+                            it.copy(
+                                isDownloadingUpdate = true,
+                                downloadProgress = downloadState.progressPercent
+                            )
+                        }
+                    }
+
+                    UpdateDownloadStatus.SUCCESSFUL -> {
+                        handleDownloadSuccess(context, downloadId, targetVersion)
+                        break
+                    }
+
+                    UpdateDownloadStatus.FAILED -> {
+                        handleDownloadFailure(context, downloadId, downloadState.errorMessage)
+                        break
+                    }
+                }
+                delay(400L)
+            }
+        }
+    }
+
+    private suspend fun handleDownloadSuccess(
+        context: Context,
+        downloadId: Long,
+        targetVersion: String?
+    ) {
+        val versionSuffix = targetVersion?.let { " FOR v$it" }.orEmpty()
+        val claimedByViewModel = AppUpdater.consumeActiveDownloadIdIfMatches(context, downloadId)
+        val installResult = if (claimedByViewModel) {
+            val apkFile = withContext(Dispatchers.IO) {
+                AppUpdater.getUpdateApkFile(context)
+            }
+            if (apkFile != null) {
+                AppUpdater.launchApkInstaller(context, apkFile)
+            } else {
+                DownloadInstallResult.Error("APK FILE MISSING")
+            }
+        } else {
+            if (!context.packageManager.canRequestPackageInstalls()) {
+                DownloadInstallResult.PermissionRequired
+            } else {
+                DownloadInstallResult.InstallerLaunched
+            }
+        }
+
+        val statusMessage = when (installResult) {
+            DownloadInstallResult.InstallerLaunched ->
+                "INSTALLER LAUNCHED$versionSuffix"
+
+            DownloadInstallResult.PermissionRequired ->
+                "ALLOW INSTALL UNKNOWN APPS & TAP UPDATE AGAIN"
+
+            is DownloadInstallResult.Error ->
+                "UPDATE FAILED: ${installResult.message}"
+        }
+
+        _uiState.update {
+            it.copy(
+                isDownloadingUpdate = false,
+                downloadProgress = null,
+                statusMessage = statusMessage
+            )
+        }
+    }
+
+    private fun handleDownloadFailure(
+        context: Context,
+        downloadId: Long,
+        errorMessage: String?
+    ) {
+        AppUpdater.consumeActiveDownloadIdIfMatches(context, downloadId)
+        val errorDetail = errorMessage ?: "DOWNLOAD FAILED"
+        _uiState.update {
+            it.copy(
+                isDownloadingUpdate = false,
+                downloadProgress = null,
+                statusMessage = "UPDATE FAILED: $errorDetail",
+                updateStatusText = "UPDATE FAILED: $errorDetail"
+            )
         }
     }
 
