@@ -1,10 +1,14 @@
 package io.github.bigknoxy.dumbkaiju.ui
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.os.SystemClock
 import android.view.KeyEvent
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
@@ -108,15 +112,76 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val installedVersion = AppUpdater.getInstalledVersionName(application)
     private var lastSilentCheckAttemptMs = 0L
+    private var lastUsageRefreshElapsedMs = 0L
+    private var lastCalendarRefreshElapsedMs = 0L
+    private var appsLoaded = false
+    private var packageReceiverRegistered = false
     private var downloadPollJob: Job? = null
     private var timerJob: Job? = null
+    private var appLoadJob: Job? = null
+    private var packageReloadJob: Job? = null
+
+    private val packageChangesReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_PACKAGE_ADDED,
+                Intent.ACTION_PACKAGE_REMOVED,
+                Intent.ACTION_PACKAGE_REPLACED,
+                Intent.ACTION_PACKAGE_CHANGED -> schedulePackageReload()
+            }
+        }
+    }
 
     private val _uiState = MutableStateFlow(LauncherUiState(installedVersion = installedVersion))
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     init {
         observeSettings()
+        registerPackageChangesReceiver()
         refreshAll()
+    }
+
+    private fun registerPackageChangesReceiver() {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        runCatching {
+            ContextCompat.registerReceiver(
+                getApplication<Application>(),
+                packageChangesReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            packageReceiverRegistered = true
+        }
+    }
+
+    private fun schedulePackageReload() {
+        packageReloadJob?.cancel()
+        packageReloadJob = viewModelScope.launch {
+            delay(PACKAGE_RELOAD_DEBOUNCE_MS)
+            reloadInstalledApps()
+        }
+    }
+
+    private suspend fun reloadInstalledApps() {
+        val apps = appRepository.loadLaunchableApps()
+        val detectedMusicApps = appRepository.detectMusicApps(apps)
+        val defaults = appRepository.suggestDefaultEssentialPackages(apps)
+        preferences.seedDefaultEssentialsIfNeeded(defaults)
+        appsLoaded = true
+        _uiState.update { state ->
+            val essential = computeEssentialApps(apps, state.settings.essentialPackages)
+            state.copy(
+                installedApps = apps,
+                essentialApps = essential,
+                musicApps = detectedMusicApps
+            )
+        }
     }
 
     private fun observeSettings() {
@@ -144,7 +209,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshPermissionsAndMedia()
         refreshTelemetry()
         resumeOrSyncActiveDownload()
-        viewModelScope.launch {
+        loadInstalledAppsAndUsage()
+    }
+
+    fun refreshOnResume() {
+        refreshPermissionsAndMedia()
+        resumeOrSyncActiveDownload()
+        if (!appsLoaded) {
+            loadInstalledAppsAndUsage()
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed - lastUsageRefreshElapsedMs >= TELEMETRY_REFRESH_INTERVAL_MS) {
+            refreshUsageStats()
+        }
+        if (nowElapsed - lastCalendarRefreshElapsedMs >= TELEMETRY_REFRESH_INTERVAL_MS) {
+            refreshCalendar()
+        }
+    }
+
+    private fun loadInstalledAppsAndUsage() {
+        if (appLoadJob?.isActive == true) return
+        appLoadJob = viewModelScope.launch {
             val apps = appRepository.loadLaunchableApps()
             val detectedMusicApps = appRepository.detectMusicApps(apps)
             val defaults = appRepository.suggestDefaultEssentialPackages(apps)
@@ -152,6 +237,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
             val labelMap = apps.associate { it.packageName to it.label }
             val report = usageStatsHelper.getTodayUsageReport(labelMap)
+            lastUsageRefreshElapsedMs = SystemClock.elapsedRealtime()
+            appsLoaded = true
 
             _uiState.update { state ->
                 val essential = computeEssentialApps(apps, state.settings.essentialPackages)
@@ -194,6 +281,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshCalendar() {
+        lastCalendarRefreshElapsedMs = SystemClock.elapsedRealtime()
         viewModelScope.launch {
             val result = calendarRepository.loadUpcomingEvents()
             _uiState.update { it.copy(calendarState = result) }
@@ -217,6 +305,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun refreshUsageStats() {
+        lastUsageRefreshElapsedMs = SystemClock.elapsedRealtime()
         viewModelScope.launch {
             val labelMap = _uiState.value.installedApps.associate { it.packageName to it.label }
             val report = usageStatsHelper.getTodayUsageReport(labelMap)
@@ -979,5 +1068,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 dailyScreenTimeMinutes = screenTimeMinutes
             )
         }
+    }
+
+    override fun onCleared() {
+        if (packageReceiverRegistered) {
+            runCatching {
+                getApplication<Application>().unregisterReceiver(packageChangesReceiver)
+            }
+        }
+        packageReloadJob?.cancel()
+        appLoadJob?.cancel()
+        super.onCleared()
+    }
+
+    companion object {
+        private const val TELEMETRY_REFRESH_INTERVAL_MS = 60_000L
+        private const val PACKAGE_RELOAD_DEBOUNCE_MS = 300L
     }
 }

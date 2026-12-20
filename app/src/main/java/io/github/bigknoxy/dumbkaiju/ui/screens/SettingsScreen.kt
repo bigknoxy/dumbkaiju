@@ -887,6 +887,11 @@ fun SettingsScreen(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
+                                text = "ANDROID 10+ LIMITS BACKGROUND OVERLAY LAUNCHES // OVERLAY APPEARS WHEN WAKING FROM LAUNCHER OR LOCK SCREEN AND SKIPS ACTIVE CALLS.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                            Text(
                                 text = "LOCK SCREEN PLUGINS",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.muted

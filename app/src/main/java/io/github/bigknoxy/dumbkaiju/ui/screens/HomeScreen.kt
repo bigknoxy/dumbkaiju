@@ -2,21 +2,13 @@ package io.github.bigknoxy.dumbkaiju.ui.screens
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.net.ConnectivityManager
-import android.net.Network
-import android.net.NetworkCapabilities
 import android.net.Uri
-import android.os.BatteryManager
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -24,7 +16,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -47,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -65,6 +57,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -74,22 +67,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.AppFolder
 import io.github.bigknoxy.dumbkaiju.data.AppIconCache
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
-import io.github.bigknoxy.dumbkaiju.data.ClockFormatter
+import io.github.bigknoxy.dumbkaiju.data.DeviceStatusMonitor
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
-import io.github.bigknoxy.dumbkaiju.data.readBatteryPercent
-import io.github.bigknoxy.dumbkaiju.data.readNetworkLabel
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
-import io.github.bigknoxy.dumbkaiju.ui.components.CalendarTelemetryCard
+import io.github.bigknoxy.dumbkaiju.ui.components.HeroCommandConsole
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
-import io.github.bigknoxy.dumbkaiju.ui.components.KaijuCrestEmblem
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
-import io.github.bigknoxy.dumbkaiju.ui.components.WeatherTelemetryCard
 import io.github.bigknoxy.dumbkaiju.ui.components.formatDuration
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -97,8 +87,6 @@ import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.versionedHeaderBadge
 import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 
@@ -149,80 +137,7 @@ fun HomeScreen(
         onCheckForUpdates()
     }
 
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
-
-    var batteryPercent by remember { mutableIntStateOf(readBatteryPercent(context)) }
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent == null) return
-                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                if (level >= 0 && scale > 0) {
-                    batteryPercent = (level * 100) / scale
-                }
-            }
-        }
-        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-        context.registerReceiver(receiver, filter)
-        onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
-        }
-    }
-
-    var networkLabel by remember { mutableStateOf(readNetworkLabel(context)) }
-    DisposableEffect(context) {
-        val connectivityManager =
-            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        val callback = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) {
-                networkLabel = readNetworkLabel(context)
-            }
-
-            override fun onLost(network: Network) {
-                networkLabel = readNetworkLabel(context)
-            }
-
-            override fun onCapabilitiesChanged(
-                network: Network,
-                networkCapabilities: NetworkCapabilities
-            ) {
-                networkLabel = readNetworkLabel(context)
-            }
-        }
-        runCatching { connectivityManager?.registerDefaultNetworkCallback(callback) }
-        onDispose {
-            runCatching { connectivityManager?.unregisterNetworkCallback(callback) }
-        }
-    }
-
-    val formattedClock = remember(nowMillis, uiState.settings.use24HourClock) {
-        ClockFormatter.format(
-            epochMillis = nowMillis,
-            use24Hour = uiState.settings.use24HourClock,
-            includeSeconds = true
-        )
-    }
-    val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
-    val currentDate = remember(nowMillis) { Date(nowMillis) }
-
-    var isRoaring by remember { mutableStateOf(false) }
-    var roarTriggerCount by remember { mutableIntStateOf(0) }
-    LaunchedEffect(roarTriggerCount) {
-        if (roarTriggerCount > 0) {
-            isRoaring = false
-            delay(16L)
-            isRoaring = true
-            delay(1050L)
-            isRoaring = false
-        }
-    }
+    val deviceStatus by DeviceStatusMonitor.getInstance(context).status.collectAsStateWithLifecycle()
 
     var activeFolderId by remember { mutableStateOf<String?>(null) }
     val installedByPkg = remember(uiState.installedApps) {
@@ -253,200 +168,72 @@ fun HomeScreen(
             .fillMaxSize()
             .pointerInput(Unit) {
                 val thresholdPx = 80.dp.toPx()
-                var totalDragX = 0f
-                var totalDragY = 0f
-
-                detectDragGestures(
-                    onDragStart = {
-                        totalDragX = 0f
-                        totalDragY = 0f
-                    },
-                    onDragCancel = {
-                        totalDragX = 0f
-                        totalDragY = 0f
-                    },
-                    onDragEnd = {
-                        val absX = abs(totalDragX)
-                        val absY = abs(totalDragY)
-                        if (absY > absX && absY >= thresholdPx) {
-                            if (totalDragY > 0f && currentSwipeDownEnabled) {
-                                expandNotificationShade(context)
-                            } else if (totalDragY < 0f && currentSwipeUpEnabled) {
-                                currentOnOpenDrawer()
-                            }
-                        } else if (absX > absY && absX >= thresholdPx) {
-                            if (totalDragX > 0f && currentSwipeRightEnabled) {
-                                when (currentSwipeRightMode) {
-                                    SwipeRightFeedMode.KAIJU_INTEL -> currentOnOpenIntelFeed()
-                                    SwipeRightFeedMode.GOOGLE_APP -> currentOnOpenGoogleFeed()
-                                }
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var totalDragX = 0f
+                    var totalDragY = 0f
+                    var consumedByChild = false
+                    var pointerUp = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (change.isConsumed) {
+                            consumedByChild = true
+                        } else if (change.pressed) {
+                            val delta = change.positionChange()
+                            totalDragX += delta.x
+                            totalDragY += delta.y
+                        } else {
+                            pointerUp = true
+                            break
+                        }
+                    }
+                    if (consumedByChild || !pointerUp) return@awaitEachGesture
+                    val absX = abs(totalDragX)
+                    val absY = abs(totalDragY)
+                    if (absY > absX && absY >= thresholdPx) {
+                        if (totalDragY > 0f && currentSwipeDownEnabled) {
+                            expandNotificationShade(context)
+                        } else if (totalDragY < 0f && currentSwipeUpEnabled) {
+                            currentOnOpenDrawer()
+                        }
+                    } else if (absX > absY && absX >= thresholdPx) {
+                        if (totalDragX > 0f && currentSwipeRightEnabled) {
+                            when (currentSwipeRightMode) {
+                                SwipeRightFeedMode.KAIJU_INTEL -> currentOnOpenIntelFeed()
+                                SwipeRightFeedMode.GOOGLE_APP -> currentOnOpenGoogleFeed()
                             }
                         }
-                        totalDragX = 0f
-                        totalDragY = 0f
-                    },
-                    onDrag = { _, dragAmount ->
-                        totalDragX += dragAmount.x
-                        totalDragY += dragAmount.y
                     }
-                )
+                }
             }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // Top Telemetry / Theme Header
-        KaijuPanel(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = versionedHeaderBadge(
-                            mode = uiState.settings.themeMode,
-                            version = uiState.installedVersion
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "NET: $networkLabel",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (networkLabel == "OFFLINE") palette.muted else palette.primary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "BAT: ${batteryPercent.coerceIn(0, 100)}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (batteryPercent <= 15) palette.danger else palette.primary,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(
-                            text = formattedClock.timeText,
-                            style = MaterialTheme.typography.displayLarge,
-                            color = palette.primary,
-                            maxLines = 1
-                        )
-                        if (formattedClock.amPm != null) {
-                            Text(
-                                text = formattedClock.amPm,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 14.sp,
-                                    letterSpacing = 0.8.sp
-                                ),
-                                color = palette.primary.copy(alpha = 0.65f),
-                                modifier = Modifier.padding(bottom = 7.dp),
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    KaijuCrestEmblem(
-                        themeMode = uiState.settings.themeMode,
-                        emblem = uiState.settings.kaijuEmblem,
-                        isRoaring = isRoaring,
-                        onClick = {
-                            roarTriggerCount++
-                            if (uiState.settings.roarSoundEnabled) {
-                                KaijuRoarSynthesizer.playRoar()
-                            }
-                        },
-                        size = 56.dp
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = dateFormat.format(currentDate).uppercase(Locale.US),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.muted
-                    )
-                    Text(
-                        text = palette.statusLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "MODE: ${palette.displayName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.primary
-                    )
-                    val screenTimeText = if (uiState.usageReport.hasAccess) {
-                        "TODAY: ${formatDuration(uiState.usageReport.totalScreenTimeMillis)}"
-                    } else {
-                        "TODAY: --"
-                    }
-                    Text(
-                        text = screenTimeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = isRoaring,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(palette.accent)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "<<< TITAN ROAR DETECTED >>>",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = palette.onPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+        HeroCommandConsole(
+            settings = uiState.settings,
+            installedVersion = uiState.installedVersion,
+            usageReport = uiState.usageReport,
+            weatherState = uiState.weatherState,
+            calendarState = uiState.calendarState,
+            deviceStatus = deviceStatus,
+            onOpenClock = { openClockApp(context) },
+            onOpenWeatherApp = { openWeatherApp(context) },
+            onRequestLocationPermission = {
+                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            },
+            onOpenCalendarApp = { openCalendarApp(context) },
+            onRequestCalendarPermission = {
+                calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+            },
+            onRefreshWeather = onRefreshWeather,
+            onRefreshCalendar = onRefreshCalendar,
+            onRoar = {
+                if (uiState.settings.roarSoundEnabled) {
+                    KaijuRoarSynthesizer.playRoar()
                 }
             }
-        }
+        )
 
         // Optional Update / Status Banners & Telemetry Cards
         if (uiState.availableUpdate != null) {
@@ -500,28 +287,6 @@ fun HomeScreen(
                     )
                 }
             }
-        }
-
-        if (uiState.settings.showWeatherCard) {
-            WeatherTelemetryCard(
-                weatherState = uiState.weatherState,
-                onRefreshWeather = onRefreshWeather,
-                onRequestLocationPermission = {
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
-                },
-                onOpenWeatherApp = { openWeatherApp(context) }
-            )
-        }
-
-        if (uiState.settings.showCalendarCard) {
-            CalendarTelemetryCard(
-                calendarState = uiState.calendarState,
-                onRequestCalendarPermission = {
-                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                },
-                onRefreshCalendar = onRefreshCalendar,
-                onOpenCalendarApp = { openCalendarApp(context) }
-            )
         }
 
         // User-curated Essential Apps & Folders (List or Themed 4-Column Icon Grid)
@@ -864,9 +629,9 @@ private fun ThemedChannelTileFrame(
     val tileModifier = when (themeMode) {
         KaijuThemeMode.SHOWA_CRT -> {
             val reticleColor = if (isAccentHighlight) palette.accent else palette.primary
-            val borderColor = if (isAccentHighlight) palette.accent else Color(0xFF1F6B1F)
+            val borderColor = if (isAccentHighlight) palette.accent else palette.muted
             modifier
-                .background(Color(0xFF041204))
+                .background(palette.surface)
                 .border(width = 1.dp, color = borderColor)
                 .drawBehind {
                     val len = 5.5.dp.toPx()
@@ -888,10 +653,10 @@ private fun ThemedChannelTileFrame(
         }
 
         KaijuThemeMode.HEISEI_SHIN -> {
-            val warningRed = Color(0xFFE60012)
+            val warningRed = palette.accent
             val borderColor = if (isAccentHighlight) warningRed else palette.border
             modifier
-                .background(Color(0xFF0D0D0D))
+                .background(palette.surface)
                 .border(width = 1.dp, color = borderColor)
                 .drawBehind {
                     val notch = 7.dp.toPx()
@@ -917,13 +682,13 @@ private fun ThemedChannelTileFrame(
         }
 
         KaijuThemeMode.PIXEL_8BIT -> {
-            val outerBezelColor = Color(0xFF0F380F)
-            val innerBezelColor = if (isAccentHighlight) Color(0xFF0F380F) else Color(0xFF306230)
+            val outerBezelColor = palette.primary
+            val innerBezelColor = if (isAccentHighlight) palette.primary else palette.accent
             modifier
-                .background(Color(0xFF9BBC0F))
+                .background(palette.background)
                 .border(width = 2.dp, color = outerBezelColor)
                 .padding(2.dp)
-                .background(Color(0xFF8BAC0F))
+                .background(palette.surface)
                 .border(width = if (isAccentHighlight) 1.5.dp else 1.dp, color = innerBezelColor)
                 .then(clickModifier)
                 .padding(horizontal = 3.dp, vertical = 4.dp)
@@ -931,8 +696,8 @@ private fun ThemedChannelTileFrame(
     }
 
     val labelColor = when (themeMode) {
-        KaijuThemeMode.PIXEL_8BIT -> Color(0xFF0F380F)
-        KaijuThemeMode.HEISEI_SHIN -> if (isAccentHighlight) Color(0xFFE60012) else Color(0xFFFFFFFF)
+        KaijuThemeMode.PIXEL_8BIT -> palette.primary
+        KaijuThemeMode.HEISEI_SHIN -> if (isAccentHighlight) palette.accent else palette.primary
         KaijuThemeMode.SHOWA_CRT -> if (isAccentHighlight) palette.accent else palette.primary
     }
 
@@ -950,8 +715,8 @@ private fun ThemedChannelTileFrame(
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0x4D33FF33),
-                                        Color(0x1833FF33),
+                                        palette.primary.copy(alpha = 0.30f),
+                                        palette.primary.copy(alpha = 0.09f),
                                         Color.Transparent
                                     ),
                                     center = center,
@@ -997,13 +762,13 @@ private fun EssentialFolderTile(
         modifier = modifier
     ) { themeMode ->
         val outlineColor = when (themeMode) {
-            KaijuThemeMode.PIXEL_8BIT -> Color(0xFF0F380F)
-            KaijuThemeMode.HEISEI_SHIN -> Color(0xFFFFFFFF)
+            KaijuThemeMode.PIXEL_8BIT -> palette.primary
+            KaijuThemeMode.HEISEI_SHIN -> palette.primary
             KaijuThemeMode.SHOWA_CRT -> palette.primary
         }
         val accentColor = when (themeMode) {
-            KaijuThemeMode.PIXEL_8BIT -> Color(0xFF306230)
-            KaijuThemeMode.HEISEI_SHIN -> Color(0xFFE60012)
+            KaijuThemeMode.PIXEL_8BIT -> palette.accent
+            KaijuThemeMode.HEISEI_SHIN -> palette.accent
             KaijuThemeMode.SHOWA_CRT -> palette.accent
         }
 
@@ -1308,6 +1073,26 @@ private fun tryStartActivity(context: Context, intent: Intent): Boolean {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
     }.isSuccess
+}
+
+private fun openClockApp(context: Context) {
+    val alarmIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+    if (tryStartActivity(context, alarmIntent)) {
+        return
+    }
+    val packageManager = context.packageManager
+    val clockPackages = listOf(
+        "com.google.android.deskclock",
+        "com.android.deskclock",
+        "com.sec.android.app.clockpackage"
+    )
+    for (pkg in clockPackages) {
+        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+        if (launchIntent != null && tryStartActivity(context, launchIntent)) {
+            return
+        }
+    }
+    tryStartActivity(context, Intent(AlarmClock.ACTION_SET_ALARM))
 }
 
 private fun openWeatherApp(context: Context) {

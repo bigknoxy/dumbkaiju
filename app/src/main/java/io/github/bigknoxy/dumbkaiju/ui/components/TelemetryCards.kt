@@ -23,14 +23,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.bigknoxy.dumbkaiju.data.CalendarEvent
+import io.github.bigknoxy.dumbkaiju.data.CalendarFormatter
 import io.github.bigknoxy.dumbkaiju.data.CalendarUiState
 import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 @Composable
 fun WeatherTelemetryCard(
@@ -502,98 +499,9 @@ fun CalendarTelemetryCard(
 fun formatEventCountdownBadge(
     event: CalendarEvent,
     nowMillis: Long = System.currentTimeMillis()
-): String {
-    val localToday = Calendar.getInstance().apply { timeInMillis = nowMillis }
-    val localTomorrow = Calendar.getInstance().apply {
-        timeInMillis = nowMillis
-        add(Calendar.DAY_OF_YEAR, 1)
-    }
+): String = CalendarFormatter.formatEventCountdownBadge(event, nowMillis)
 
-    if (event.allDay) {
-        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            timeInMillis = event.startMillis
-        }
-        val sameToday = utcCal.get(Calendar.YEAR) == localToday.get(Calendar.YEAR) &&
-            utcCal.get(Calendar.DAY_OF_YEAR) == localToday.get(Calendar.DAY_OF_YEAR)
-        val sameTomorrow = utcCal.get(Calendar.YEAR) == localTomorrow.get(Calendar.YEAR) &&
-            utcCal.get(Calendar.DAY_OF_YEAR) == localTomorrow.get(Calendar.DAY_OF_YEAR)
-        return when {
-            sameToday -> "NOW"
-            sameTomorrow -> "TOM"
-            else -> {
-                val dayFmt = SimpleDateFormat("EEE", Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }
-                dayFmt.format(Date(event.startMillis)).uppercase(Locale.US)
-            }
-        }
-    }
-
-    if (event.startMillis <= nowMillis && event.endMillis > nowMillis) {
-        return "NOW"
-    }
-
-    val diffMillis = (event.startMillis - nowMillis).coerceAtLeast(0L)
-    val diffMins = diffMillis / 60_000L
-    val diffHours = diffMillis / 3_600_000L
-    val eventCal = Calendar.getInstance().apply { timeInMillis = event.startMillis }
-    val sameToday = eventCal.get(Calendar.YEAR) == localToday.get(Calendar.YEAR) &&
-        eventCal.get(Calendar.DAY_OF_YEAR) == localToday.get(Calendar.DAY_OF_YEAR)
-    val sameTomorrow = eventCal.get(Calendar.YEAR) == localTomorrow.get(Calendar.YEAR) &&
-        eventCal.get(Calendar.DAY_OF_YEAR) == localTomorrow.get(Calendar.DAY_OF_YEAR)
-
-    return when {
-        diffMins < 60L -> "IN ${diffMins.coerceAtLeast(1L)}M"
-        sameToday -> "IN ${diffHours}H"
-        sameTomorrow -> "TOM"
-        else -> {
-            val dayFmt = SimpleDateFormat("EEE", Locale.US)
-            dayFmt.format(Date(event.startMillis)).uppercase(Locale.US)
-        }
-    }
-}
-
-fun formatEventTime(event: CalendarEvent): String {
-    val localToday = Calendar.getInstance()
-    val localTomorrow = Calendar.getInstance().apply {
-        add(Calendar.DAY_OF_YEAR, 1)
-    }
-
-    if (event.allDay) {
-        val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-            timeInMillis = event.startMillis
-        }
-        val sameToday = utcCal.get(Calendar.YEAR) == localToday.get(Calendar.YEAR) &&
-            utcCal.get(Calendar.DAY_OF_YEAR) == localToday.get(Calendar.DAY_OF_YEAR)
-        val sameTomorrow = utcCal.get(Calendar.YEAR) == localTomorrow.get(Calendar.YEAR) &&
-            utcCal.get(Calendar.DAY_OF_YEAR) == localTomorrow.get(Calendar.DAY_OF_YEAR)
-        return when {
-            sameToday -> "TODAY"
-            sameTomorrow -> "TOM"
-            else -> {
-                val dayFmt = SimpleDateFormat("EEE", Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }
-                dayFmt.format(Date(event.startMillis)).uppercase(Locale.US)
-            }
-        }
-    }
-
-    val eventCal = Calendar.getInstance().apply { timeInMillis = event.startMillis }
-    val sameToday = eventCal.get(Calendar.YEAR) == localToday.get(Calendar.YEAR) &&
-        eventCal.get(Calendar.DAY_OF_YEAR) == localToday.get(Calendar.DAY_OF_YEAR)
-    val sameTomorrow = eventCal.get(Calendar.YEAR) == localTomorrow.get(Calendar.YEAR) &&
-        eventCal.get(Calendar.DAY_OF_YEAR) == localTomorrow.get(Calendar.DAY_OF_YEAR)
-
-    val timeFmt = SimpleDateFormat("HH:mm", Locale.US)
-    val timeStr = timeFmt.format(Date(event.startMillis))
-
-    return when {
-        sameToday -> timeStr
-        sameTomorrow -> "TOM $timeStr"
-        else -> {
-            val dayFmt = SimpleDateFormat("EEE", Locale.US)
-            "${dayFmt.format(Date(event.startMillis)).uppercase(Locale.US)} $timeStr"
-        }
-    }
-}
+fun formatEventTime(
+    event: CalendarEvent,
+    use24Hour: Boolean = true
+): String = CalendarFormatter.formatEventTime(event, use24Hour)

@@ -10,11 +10,18 @@ import kotlinx.coroutines.tasks.await
 
 class WearSyncManager(private val context: Context) {
 
+    private val syncLock = Any()
+    private var lastSyncedSignature: String? = null
+
     suspend fun syncState(
         pagerModeActive: Boolean,
         activeTheme: KaijuThemeMode,
         dailyScreenTimeMinutes: Int
     ) {
+        val signature = "$pagerModeActive|${activeTheme.name}|$dailyScreenTimeMinutes"
+        synchronized(syncLock) {
+            if (lastSyncedSignature == signature) return
+        }
         try {
             val request = PutDataMapRequest.create(STATE_PATH).apply {
                 dataMap.putBoolean(KEY_PAGER_MODE_ACTIVE, pagerModeActive)
@@ -24,6 +31,9 @@ class WearSyncManager(private val context: Context) {
             }.asPutDataRequest().setUrgent()
 
             Wearable.getDataClient(context).putDataItem(request).await()
+            synchronized(syncLock) {
+                lastSyncedSignature = signature
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

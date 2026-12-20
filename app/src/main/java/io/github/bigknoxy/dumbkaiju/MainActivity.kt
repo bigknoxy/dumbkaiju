@@ -1,10 +1,12 @@
 package io.github.bigknoxy.dumbkaiju
 
 import android.app.Activity
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -111,12 +113,24 @@ private fun DumbKaijuApp(
         if (!settings.lockScreenEnabled) {
             onDispose { }
         } else {
+            val keyguardManager =
+                context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            val audioManager =
+                context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             val screenOnReceiver = object : BroadcastReceiver() {
                 override fun onReceive(ctx: Context?, intent: Intent?) {
-                    if (intent?.action == Intent.ACTION_SCREEN_ON && !KaijuLockActivity.isShowing) {
-                        runCatching {
-                            context.startActivity(KaijuLockActivity.createLaunchIntent(context))
-                        }
+                    if (intent?.action != Intent.ACTION_SCREEN_ON) return
+                    if (KaijuLockActivity.isShowing) return
+                    if (keyguardManager?.isKeyguardLocked != true) return
+                    val audioMode = audioManager?.mode ?: AudioManager.MODE_NORMAL
+                    if (audioMode == AudioManager.MODE_RINGTONE ||
+                        audioMode == AudioManager.MODE_IN_CALL ||
+                        audioMode == AudioManager.MODE_IN_COMMUNICATION
+                    ) {
+                        return
+                    }
+                    runCatching {
+                        context.startActivity(KaijuLockActivity.createLaunchIntent(context))
                     }
                 }
             }
@@ -136,7 +150,7 @@ private fun DumbKaijuApp(
     DisposableEffect(activityLifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshAll()
+                viewModel.refreshOnResume()
             }
         }
         activityLifecycle.addObserver(observer)
