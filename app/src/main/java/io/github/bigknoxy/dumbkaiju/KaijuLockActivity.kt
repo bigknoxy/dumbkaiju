@@ -6,7 +6,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.BatteryManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -70,24 +69,26 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
+import io.github.bigknoxy.dumbkaiju.data.CalendarFormatter
 import io.github.bigknoxy.dumbkaiju.data.CalendarRepository
 import io.github.bigknoxy.dumbkaiju.data.CalendarUiState
 import io.github.bigknoxy.dumbkaiju.data.ClockFormatter
+import io.github.bigknoxy.dumbkaiju.data.DeviceStatusMonitor
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.WeatherRepository
 import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
-import io.github.bigknoxy.dumbkaiju.data.readBatteryPercent
-import io.github.bigknoxy.dumbkaiju.data.readNetworkLabel
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuCrestEmblem
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
-import io.github.bigknoxy.dumbkaiju.ui.components.formatEventCountdownBadge
-import io.github.bigknoxy.dumbkaiju.ui.components.formatEventTime
+import io.github.bigknoxy.dumbkaiju.ui.components.LiveClockTicker
+import io.github.bigknoxy.dumbkaiju.ui.components.rememberAnimationsEnabled
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuTheme
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -107,11 +108,25 @@ import kotlin.math.sin
 
 class KaijuLockActivity : ComponentActivity() {
 
+    private val userPresentReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_USER_PRESENT && !isFinishing) {
+                finish()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         enableEdgeToEdge()
+        ContextCompat.registerReceiver(
+            this,
+            userPresentReceiver,
+            IntentFilter(Intent.ACTION_USER_PRESENT),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
 
         val preferences = LauncherPreferences(applicationContext)
         val weatherRepository = WeatherRepository(applicationContext)
@@ -164,6 +179,7 @@ class KaijuLockActivity : ComponentActivity() {
 
     override fun onDestroy() {
         isShowing = false
+        runCatching { unregisterReceiver(userPresentReceiver) }
         super.onDestroy()
     }
 
@@ -203,33 +219,8 @@ private fun KaijuLockScreen(
         }
     }
 
-    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
-
-    var batteryPercent by remember { mutableIntStateOf(readBatteryPercent(context)) }
-    val networkLabel = remember(nowMillis / 10_000L) { readNetworkLabel(context) }
-
-    DisposableEffect(context) {
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                if (intent == null) return
-                val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
-                if (level >= 0 && scale > 0) {
-                    batteryPercent = (level * 100) / scale
-                }
-            }
-        }
-        context.registerReceiver(receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-        onDispose {
-            runCatching { context.unregisterReceiver(receiver) }
-        }
-    }
+    val deviceStatus by DeviceStatusMonitor.getInstance(context).status.collectAsStateWithLifecycle()
+    val animationsEnabled = rememberAnimationsEnabled()
 
     var isRoaring by remember { mutableStateOf(false) }
     var roarCount by remember { mutableIntStateOf(0) }
@@ -274,16 +265,6 @@ private fun KaijuLockScreen(
             }
         }
 
-        val formattedClock = remember(nowMillis, settings.use24HourClock) {
-            ClockFormatter.format(
-                epochMillis = nowMillis,
-                use24Hour = settings.use24HourClock,
-                includeSeconds = false
-            )
-        }
-        val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
-        val currentDate = remember(nowMillis) { Date(nowMillis) }
-
         val swipeAlpha = (1f + (dragOffsetY.value / (unlockThresholdPx * 2.2f))).coerceIn(0.25f, 1f)
 
         Box(
@@ -326,7 +307,7 @@ private fun KaijuLockScreen(
                 }
         ) {
             // 1. Full-Screen Kaiju Radar Backdrop (100% Compose Canvas)
-            KaijuRadarBackdrop(palette = palette)
+            KaijuRadarBackdrop(palette = palette, animationsEnabled = animationsEnabled)
 
             // Corner Containment Brackets inside safe system bar insets
             ContainmentCornerBrackets(
@@ -354,8 +335,8 @@ private fun KaijuLockScreen(
                     guardianCode = settings.kaijuEmblem.code,
                     showStatusTelemetry = settings.lockPluginStatus,
                     pagerModeActive = settings.pagerModeActive,
-                    networkLabel = networkLabel,
-                    batteryPercent = batteryPercent
+                    networkLabel = deviceStatus.networkLabel,
+                    batteryPercent = deviceStatus.batteryPercent
                 )
 
                 // 3. Hero Centerpiece (Oversized Clock + Glowing Divider + Hero Emblem)
@@ -366,51 +347,7 @@ private fun KaijuLockScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = formattedClock.timeText,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 56.sp,
-                            lineHeight = 58.sp,
-                            letterSpacing = 3.sp,
-                            color = palette.primary
-                        )
-                        Column(
-                            modifier = Modifier.padding(start = 4.dp, bottom = 7.dp),
-                            horizontalAlignment = Alignment.Start
-                        ) {
-                            if (formattedClock.amPm != null) {
-                                Text(
-                                    text = formattedClock.amPm,
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = 13.sp,
-                                        letterSpacing = 1.sp
-                                    ),
-                                    color = palette.primary.copy(alpha = 0.65f),
-                                    maxLines = 1
-                                )
-                            }
-                            Text(
-                                text = ":${formattedClock.secondsText}",
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
-                                lineHeight = 26.sp,
-                                color = palette.accent
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = dateFormat.format(currentDate).uppercase(Locale.US),
-                        style = MaterialTheme.typography.labelMedium,
-                        letterSpacing = 1.6.sp,
-                        color = palette.muted
-                    )
+                    LockClockReadout(use24HourClock = settings.use24HourClock)
 
                     GlowingThemeDivider(
                         palette = palette,
@@ -445,7 +382,8 @@ private fun KaijuLockScreen(
                 if (settings.lockPluginCalendar) {
                     LockCalendarCard(
                         palette = palette,
-                        calendarState = calendarState
+                        calendarState = calendarState,
+                        use24HourClock = settings.use24HourClock
                     )
                 }
 
@@ -454,7 +392,8 @@ private fun KaijuLockScreen(
                 // 5. Bottom Authorization Rail
                 AuthorizationRail(
                     palette = palette,
-                    onUnlock = onUnlock
+                    onUnlock = onUnlock,
+                    animationsEnabled = animationsEnabled
                 )
             }
         }
@@ -462,20 +401,96 @@ private fun KaijuLockScreen(
 }
 
 @Composable
-private fun KaijuRadarBackdrop(
-    palette: KaijuPalette,
+private fun LockClockReadout(
+    use24HourClock: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "kaijuRadar")
-    val sweepAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "radarSweep"
-    )
+    val palette = LocalKaijuPalette.current
+    val nowMillis by LiveClockTicker(includeSeconds = true)
+    val formattedClock = remember(nowMillis, use24HourClock) {
+        ClockFormatter.format(
+            epochMillis = nowMillis,
+            use24Hour = use24HourClock,
+            includeSeconds = false
+        )
+    }
+    val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
+    val currentDate = remember(nowMillis) { Date(nowMillis) }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = formattedClock.timeText,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                fontSize = 56.sp,
+                lineHeight = 58.sp,
+                letterSpacing = 3.sp,
+                color = palette.primary
+            )
+            Column(
+                modifier = Modifier.padding(start = 4.dp, bottom = 7.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
+                if (formattedClock.amPm != null) {
+                    Text(
+                        text = formattedClock.amPm,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            letterSpacing = 1.sp
+                        ),
+                        color = palette.primary.copy(alpha = 0.65f),
+                        maxLines = 1
+                    )
+                }
+                Text(
+                    text = ":${formattedClock.secondsText}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 22.sp,
+                    lineHeight = 26.sp,
+                    color = palette.accent
+                )
+            }
+        }
+
+        Text(
+            text = dateFormat.format(currentDate).uppercase(Locale.US),
+            style = MaterialTheme.typography.labelMedium,
+            letterSpacing = 1.6.sp,
+            color = palette.muted
+        )
+    }
+}
+
+@Composable
+private fun KaijuRadarBackdrop(
+    palette: KaijuPalette,
+    animationsEnabled: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val sweepAngle = if (animationsEnabled) {
+        val infiniteTransition = rememberInfiniteTransition(label = "kaijuRadar")
+        val angle by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "radarSweep"
+        )
+        angle
+    } else {
+        0f
+    }
 
     val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 12f), 0f) }
 
@@ -559,28 +574,30 @@ private fun KaijuRadarBackdrop(
         }
 
         // Lightweight animated 6s radar sweep beam + subtle trailing wedge
-        val sweepRadius = minDim * 0.62f
-        rotate(degrees = sweepAngle, pivot = center) {
-            drawCircle(
-                brush = Brush.sweepGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.85f to Color.Transparent,
-                        0.96f to palette.accent.copy(alpha = 0.06f),
-                        1.0f to palette.primary.copy(alpha = 0.14f)
+        if (animationsEnabled) {
+            val sweepRadius = minDim * 0.62f
+            rotate(degrees = sweepAngle, pivot = center) {
+                drawCircle(
+                    brush = Brush.sweepGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.Transparent,
+                            0.85f to Color.Transparent,
+                            0.96f to palette.accent.copy(alpha = 0.06f),
+                            1.0f to palette.primary.copy(alpha = 0.14f)
+                        ),
+                        center = center
                     ),
+                    radius = sweepRadius,
                     center = center
-                ),
-                radius = sweepRadius,
-                center = center
-            )
-            drawLine(
-                color = palette.accent.copy(alpha = 0.26f),
-                start = center,
-                end = Offset(center.x + sweepRadius, center.y),
-                strokeWidth = 1.5.dp.toPx(),
-                cap = StrokeCap.Round
-            )
+                )
+                drawLine(
+                    color = palette.accent.copy(alpha = 0.26f),
+                    start = center,
+                    end = Offset(center.x + sweepRadius, center.y),
+                    strokeWidth = 1.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
         }
     }
 }
@@ -893,7 +910,8 @@ private fun LockWeatherCard(
 @Composable
 private fun LockCalendarCard(
     palette: KaijuPalette,
-    calendarState: CalendarUiState
+    calendarState: CalendarUiState,
+    use24HourClock: Boolean
 ) {
     KaijuPanel(
         modifier = Modifier.fillMaxWidth(),
@@ -924,7 +942,7 @@ private fun LockCalendarCard(
 
                 else -> {
                     val next = calendarState.events.first()
-                    val badge = formatEventCountdownBadge(next)
+                    val badge = CalendarFormatter.formatEventCountdownBadge(next)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -944,7 +962,7 @@ private fun LockCalendarCard(
                         }
                         if (!next.allDay) {
                             Text(
-                                text = formatEventTime(next),
+                                text = CalendarFormatter.formatEventTime(next, use24HourClock),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = palette.accent
                             )
@@ -968,27 +986,37 @@ private fun LockCalendarCard(
 @Composable
 private fun AuthorizationRail(
     palette: KaijuPalette,
-    onUnlock: () -> Unit
+    onUnlock: () -> Unit,
+    animationsEnabled: Boolean
 ) {
-    val pulseTransition = rememberInfiniteTransition(label = "authChevron")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "chevronAlpha"
-    )
-    val chevronOffsetY by pulseTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = -3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "chevronOffset"
-    )
+    val pulseAlphaValue: Float
+    val chevronOffsetValue: Float
+    if (animationsEnabled) {
+        val pulseTransition = rememberInfiniteTransition(label = "authChevron")
+        val alpha by pulseTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "chevronAlpha"
+        )
+        val offsetY by pulseTransition.animateFloat(
+            initialValue = 1f,
+            targetValue = -3f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "chevronOffset"
+        )
+        pulseAlphaValue = alpha
+        chevronOffsetValue = offsetY
+    } else {
+        pulseAlphaValue = 0.85f
+        chevronOffsetValue = 0f
+    }
 
     Column(
         modifier = Modifier
@@ -1004,21 +1032,21 @@ private fun AuthorizationRail(
             Text(
                 text = "\u25B2",
                 style = MaterialTheme.typography.labelMedium,
-                color = palette.accent.copy(alpha = pulseAlpha),
-                modifier = Modifier.graphicsLayer { translationY = chevronOffsetY.dp.toPx() }
+                color = palette.accent.copy(alpha = pulseAlphaValue),
+                modifier = Modifier.graphicsLayer { translationY = chevronOffsetValue.dp.toPx() }
             )
             Text(
                 text = "SWIPE UP TO AUTHORIZE",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.4.sp,
-                color = palette.accent.copy(alpha = pulseAlpha)
+                color = palette.accent.copy(alpha = pulseAlphaValue)
             )
             Text(
                 text = "\u25B2",
                 style = MaterialTheme.typography.labelMedium,
-                color = palette.accent.copy(alpha = pulseAlpha),
-                modifier = Modifier.graphicsLayer { translationY = chevronOffsetY.dp.toPx() }
+                color = palette.accent.copy(alpha = pulseAlphaValue),
+                modifier = Modifier.graphicsLayer { translationY = chevronOffsetValue.dp.toPx() }
             )
         }
         KaijuButton(

@@ -34,6 +34,8 @@ object KaijuRoarSynthesizer {
     @Volatile
     private var activeTrack: AudioTrack? = null
 
+    private val roarSamples: ShortArray by lazy { synthesizeRoarSamples() }
+
     fun playRoar() {
         synchronized(playbackLock) {
             activeJob?.cancel()
@@ -50,7 +52,7 @@ object KaijuRoarSynthesizer {
             activeJob = scope.launch {
                 var track: AudioTrack? = null
                 runCatching {
-                    val samples = synthesizeRoarSamples()
+                    val samples = roarSamples
                     val bufferSizeBytes = samples.size * Short.SIZE_BYTES
 
                     val audioTrack = AudioTrack.Builder()
