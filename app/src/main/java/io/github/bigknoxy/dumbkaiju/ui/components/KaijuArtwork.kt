@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
@@ -593,68 +594,190 @@ private fun DrawScope.drawToxicSludge(
     rimHighlight: Color,
     coreGlow: Color
 ) {
-    // Dripping bulbous sludge silhouette
+    val rimWidth = w * 0.018f
+    val shadowTone = lerp(primary, bg, 0.42f)
+
+    // 1. Tall rounded-dome melting silhouette with heavy dripping shoulders & stalactite base
     val sludgeBody = Path().apply {
-        moveTo(w * 0.16f, h * 0.68f)
-        lineTo(w * 0.14f, h * 0.46f)
-        lineTo(w * 0.24f, h * 0.28f)
-        lineTo(w * 0.38f, h * 0.18f)
-        lineTo(w * 0.56f, h * 0.16f)
-        lineTo(w * 0.72f, h * 0.24f)
-        lineTo(w * 0.84f, h * 0.42f)
-        lineTo(w * 0.86f, h * 0.66f)
-        // Dripping tendrils at base
-        lineTo(w * 0.78f, h * 0.84f)
-        lineTo(w * 0.70f, h * 0.70f)
-        lineTo(w * 0.60f, h * 0.88f)
-        lineTo(w * 0.52f, h * 0.72f)
-        lineTo(w * 0.40f, h * 0.86f)
-        lineTo(w * 0.32f, h * 0.70f)
-        lineTo(w * 0.22f, h * 0.82f)
+        moveTo(w * 0.50f, h * 0.12f)
+        // Right dome & wide brow
+        cubicTo(
+            w * 0.67f, h * 0.12f,
+            w * 0.77f, h * 0.22f,
+            w * 0.79f, h * 0.36f
+        )
+        // Right melting cheek into outstretched heavy shoulder/arm
+        cubicTo(
+            w * 0.82f, h * 0.47f,
+            w * 0.89f, h * 0.52f,
+            w * 0.89f, h * 0.62f
+        )
+        // Layered stalactite dripping tendrils across base (right to left)
+        lineTo(w * 0.87f, h * 0.76f)
+        lineTo(w * 0.82f, h * 0.65f)
+        lineTo(w * 0.76f, h * 0.84f)
+        lineTo(w * 0.70f, h * 0.67f)
+        lineTo(w * 0.63f, h * 0.88f)
+        lineTo(w * 0.57f, h * 0.70f)
+        lineTo(w * 0.50f, h * 0.91f)
+        lineTo(w * 0.43f, h * 0.70f)
+        lineTo(w * 0.37f, h * 0.88f)
+        lineTo(w * 0.30f, h * 0.67f)
+        lineTo(w * 0.24f, h * 0.84f)
+        lineTo(w * 0.18f, h * 0.65f)
+        lineTo(w * 0.13f, h * 0.76f)
+        lineTo(w * 0.11f, h * 0.62f)
+        // Left outstretched heavy shoulder/arm back up to wide brow & tall dome
+        cubicTo(
+            w * 0.11f, h * 0.52f,
+            w * 0.18f, h * 0.47f,
+            w * 0.21f, h * 0.36f
+        )
+        cubicTo(
+            w * 0.23f, h * 0.22f,
+            w * 0.33f, h * 0.12f,
+            w * 0.50f, h * 0.12f
+        )
         close()
     }
-    drawPathWithRim(sludgeBody, primary, rimHighlight.copy(alpha = 0.88f), w * 0.018f)
+    drawPathWithRim(sludgeBody, primary, rimHighlight.copy(alpha = 0.90f), rimWidth)
 
-    // Slanted glowing eyes with blazing inner cores
-    val leftEye = Path().apply {
-        moveTo(w * 0.28f, h * 0.38f)
-        lineTo(w * 0.44f, h * 0.45f)
-        lineTo(w * 0.32f, h * 0.49f)
+    // 2. Layered oozing sludge folds & cheeks (for sculpted melting mass depth)
+    val oozingCheekL = Path().apply {
+        moveTo(w * 0.17f, h * 0.54f)
+        quadraticTo(w * 0.24f, h * 0.60f, w * 0.32f, h * 0.58f)
+        lineTo(w * 0.27f, h * 0.71f)
+        lineTo(w * 0.22f, h * 0.61f)
         close()
     }
-    val rightEye = Path().apply {
-        moveTo(w * 0.72f, h * 0.36f)
-        lineTo(w * 0.54f, h * 0.45f)
-        lineTo(w * 0.68f, h * 0.49f)
+    val oozingCheekR = Path().apply {
+        moveTo(w * 0.83f, h * 0.54f)
+        quadraticTo(w * 0.76f, h * 0.60f, w * 0.68f, h * 0.58f)
+        lineTo(w * 0.73f, h * 0.71f)
+        lineTo(w * 0.78f, h * 0.61f)
         close()
     }
-    drawPath(path = leftEye, color = bg)
-    drawPath(path = rightEye, color = bg)
+    drawPath(path = oozingCheekL, color = shadowTone)
+    drawPath(path = oozingCheekR, color = shadowTone)
 
-    val leftPupil = Path().apply {
-        moveTo(w * 0.31f, h * 0.40f)
-        lineTo(w * 0.42f, h * 0.45f)
-        lineTo(w * 0.33f, h * 0.47f)
+    // Prominent vertical central ridge between the huge eyes
+    val centralRidgeShadow = Path().apply {
+        moveTo(w * 0.475f, h * 0.22f)
+        lineTo(w * 0.525f, h * 0.22f)
+        lineTo(w * 0.535f, h * 0.60f)
+        lineTo(w * 0.50f, h * 0.68f)
+        lineTo(w * 0.465f, h * 0.60f)
         close()
     }
-    val rightPupil = Path().apply {
-        moveTo(w * 0.69f, h * 0.39f)
-        lineTo(w * 0.56f, h * 0.45f)
-        lineTo(w * 0.66f, h * 0.47f)
-        close()
-    }
-    drawPath(path = leftPupil, color = accent)
-    drawPath(path = rightPupil, color = accent)
-    drawCircle(color = coreGlow, radius = w * 0.016f, center = Offset(w * 0.35f, h * 0.445f))
-    drawCircle(color = coreGlow, radius = w * 0.016f, center = Offset(w * 0.64f, h * 0.44f))
+    drawPath(path = centralRidgeShadow, color = shadowTone)
+    drawLine(
+        color = rimHighlight.copy(alpha = 0.80f),
+        start = Offset(w * 0.50f, h * 0.23f),
+        end = Offset(w * 0.50f, h * 0.65f),
+        strokeWidth = w * 0.014f,
+        cap = StrokeCap.Round
+    )
 
-    // Toxic glowing bubbles + bright core highlights
-    drawCircle(color = accent, radius = w * 0.036f, center = Offset(w * 0.45f, h * 0.61f))
-    drawCircle(color = coreGlow, radius = w * 0.018f, center = Offset(w * 0.442f, h * 0.602f))
-    drawCircle(color = accent, radius = w * 0.026f, center = Offset(w * 0.60f, h * 0.57f))
-    drawCircle(color = coreGlow, radius = w * 0.013f, center = Offset(w * 0.594f, h * 0.564f))
-    drawCircle(color = accent, radius = w * 0.020f, center = Offset(w * 0.35f, h * 0.57f))
-    drawCircle(color = coreGlow, radius = w * 0.010f, center = Offset(w * 0.346f, h * 0.566f))
+    // 3. Two HUGE vertical almond/oval eyes angled slightly inward + thick oozing eyelid ridges
+    drawSmogAlmondEye(
+        center = Offset(w * 0.345f, h * 0.435f),
+        eyeW = w * 0.165f,
+        eyeH = h * 0.255f,
+        angleDeg = -11f,
+        primary = primary,
+        accent = accent,
+        bg = bg,
+        rimHighlight = rimHighlight,
+        coreGlow = coreGlow
+    )
+    drawSmogAlmondEye(
+        center = Offset(w * 0.655f, h * 0.435f),
+        eyeW = w * 0.165f,
+        eyeH = h * 0.255f,
+        angleDeg = 11f,
+        primary = primary,
+        accent = accent,
+        bg = bg,
+        rimHighlight = rimHighlight,
+        coreGlow = coreGlow
+    )
+
+    // 4. Lower jaw oozing folds + glowing toxic droplets & bubbles
+    drawCircle(color = accent, radius = w * 0.025f, center = Offset(w * 0.50f, h * 0.72f))
+    drawCircle(color = coreGlow, radius = w * 0.012f, center = Offset(w * 0.495f, h * 0.715f))
+
+    drawCircle(color = accent, radius = w * 0.019f, center = Offset(w * 0.24f, h * 0.90f))
+    drawCircle(color = coreGlow, radius = w * 0.009f, center = Offset(w * 0.236f, h * 0.896f))
+
+    drawCircle(color = accent, radius = w * 0.022f, center = Offset(w * 0.50f, h * 0.955f))
+    drawCircle(color = coreGlow, radius = w * 0.010f, center = Offset(w * 0.496f, h * 0.951f))
+
+    drawCircle(color = accent, radius = w * 0.019f, center = Offset(w * 0.76f, h * 0.90f))
+    drawCircle(color = coreGlow, radius = w * 0.009f, center = Offset(w * 0.756f, h * 0.896f))
+}
+
+private fun DrawScope.drawSmogAlmondEye(
+    center: Offset,
+    eyeW: Float,
+    eyeH: Float,
+    angleDeg: Float,
+    primary: Color,
+    accent: Color,
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
+) {
+    val lidColor = lerp(primary, bg, 0.52f)
+    val irisGlow = lerp(primary, Color.White, 0.55f)
+
+    fun buildAlmond(halfW: Float, halfH: Float): Path = Path().apply {
+        moveTo(center.x, center.y - halfH)
+        cubicTo(
+            center.x + halfW * 1.15f, center.y - halfH * 0.48f,
+            center.x + halfW * 1.15f, center.y + halfH * 0.48f,
+            center.x, center.y + halfH
+        )
+        cubicTo(
+            center.x - halfW * 1.15f, center.y + halfH * 0.48f,
+            center.x - halfW * 1.15f, center.y - halfH * 0.48f,
+            center.x, center.y - halfH
+        )
+        close()
+    }
+
+    val halfW = eyeW * 0.5f
+    val halfH = eyeH * 0.5f
+
+    rotate(degrees = angleDeg, pivot = center) {
+        // Thick oozing eyelid ridge & dark eye socket
+        val outerRidge = buildAlmond(halfW * 1.18f, halfH * 1.12f)
+        drawPath(path = outerRidge, color = lidColor)
+        drawPath(
+            path = outerRidge,
+            color = rimHighlight.copy(alpha = 0.65f),
+            style = Stroke(width = eyeW * 0.08f)
+        )
+
+        val socket = buildAlmond(halfW, halfH)
+        drawPath(path = socket, color = bg)
+
+        // Vibrant accent outer glow fill (crimson/amber)
+        val accentFill = buildAlmond(halfW * 0.88f, halfH * 0.90f)
+        drawPath(path = accentFill, color = accent)
+
+        // Bright glowing inner iris
+        val innerIris = buildAlmond(halfW * 0.52f, halfH * 0.60f)
+        drawPath(path = innerIris, color = irisGlow)
+
+        // Dark pinpoint pupil + subtle core glint
+        val pupil = buildAlmond(halfW * 0.22f, halfH * 0.28f)
+        drawPath(path = pupil, color = bg)
+        drawCircle(
+            color = coreGlow,
+            radius = eyeW * 0.055f,
+            center = Offset(center.x - halfW * 0.14f, center.y - halfH * 0.18f)
+        )
+    }
 }
 
 private fun DrawScope.drawCyberTitan(
@@ -1185,13 +1308,13 @@ private fun pixelSpriteFor(emblem: KaijuEmblem): Array<String> = when (emblem) {
         "...####...",
         "..######..",
         ".########.",
-        ".#*####*#.",
-        ".##*##*##.",
+        ".#**##**#.",
+        ".#*_##_*#.",
+        ".#**##**#.",
         "##########",
-        "##########",
-        ".##.##.##.",
-        ".#..##...#",
-        "....#....."
+        "#.##..##.#",
+        "*..#..#..*",
+        "...*..#..."
     )
     KaijuEmblem.CYBER_TITAN -> arrayOf(
         "...****...",
