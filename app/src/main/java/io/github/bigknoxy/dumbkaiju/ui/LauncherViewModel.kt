@@ -357,6 +357,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setUse24HourClock(use24Hour: Boolean) {
+        viewModelScope.launch {
+            preferences.setUse24HourClock(use24Hour)
+        }
+    }
+
     fun setDefaultMusicPackage(packageName: String) {
         viewModelScope.launch {
             preferences.setDefaultMusicPackage(packageName)

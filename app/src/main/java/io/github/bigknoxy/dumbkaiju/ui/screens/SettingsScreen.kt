@@ -73,6 +73,7 @@ fun SettingsScreen(
     onSelectTheme: (KaijuThemeMode) -> Unit,
     onToggleScanlines: (Boolean) -> Unit,
     onToggleHideStatusBar: (Boolean) -> Unit,
+    onSelectUse24HourClock: (Boolean) -> Unit,
     onSelectEmblem: (KaijuEmblem) -> Unit,
     onToggleRoarSound: (Boolean) -> Unit,
     onToggleWeatherCard: (Boolean) -> Unit,
@@ -283,6 +284,44 @@ fun SettingsScreen(
                                 enabled = settings.hideStatusBar,
                                 onToggle = { onToggleHideStatusBar(!settings.hideStatusBar) }
                             )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "CLOCK FORMAT",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.primary
+                                )
+                                Text(
+                                    text = if (settings.use24HourClock) {
+                                        "24-HOUR MILITARY TIME"
+                                    } else {
+                                        "12-HOUR CLOCK WITH AM/PM"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val is24h = settings.use24HourClock
+                                    val is12h = !settings.use24HourClock
+                                    KaijuButton(
+                                        label = "[24H]",
+                                        onClick = { onSelectUse24HourClock(true) },
+                                        filled = is24h,
+                                        accent = is24h,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    KaijuButton(
+                                        label = "[12H AM/PM]",
+                                        onClick = { onSelectUse24HourClock(false) },
+                                        filled = is12h,
+                                        accent = is12h,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
 

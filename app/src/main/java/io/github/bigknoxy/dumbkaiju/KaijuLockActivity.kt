@@ -76,6 +76,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.CalendarRepository
 import io.github.bigknoxy.dumbkaiju.data.CalendarUiState
+import io.github.bigknoxy.dumbkaiju.data.ClockFormatter
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.WeatherRepository
@@ -273,8 +274,13 @@ private fun KaijuLockScreen(
             }
         }
 
-        val timeFormat = remember { SimpleDateFormat("HH:mm", Locale.US) }
-        val secondsFormat = remember { SimpleDateFormat(":ss", Locale.US) }
+        val formattedClock = remember(nowMillis, settings.use24HourClock) {
+            ClockFormatter.format(
+                epochMillis = nowMillis,
+                use24Hour = settings.use24HourClock,
+                includeSeconds = false
+            )
+        }
         val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
         val currentDate = remember(nowMillis) { Date(nowMillis) }
 
@@ -365,7 +371,7 @@ private fun KaijuLockScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = timeFormat.format(currentDate),
+                            text = formattedClock.timeText,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
                             fontSize = 56.sp,
@@ -373,15 +379,30 @@ private fun KaijuLockScreen(
                             letterSpacing = 3.sp,
                             color = palette.primary
                         )
-                        Text(
-                            text = secondsFormat.format(currentDate),
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            lineHeight = 26.sp,
-                            color = palette.accent,
-                            modifier = Modifier.padding(start = 4.dp, bottom = 7.dp)
-                        )
+                        Column(
+                            modifier = Modifier.padding(start = 4.dp, bottom = 7.dp),
+                            horizontalAlignment = Alignment.Start
+                        ) {
+                            if (formattedClock.amPm != null) {
+                                Text(
+                                    text = formattedClock.amPm,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontSize = 13.sp,
+                                        letterSpacing = 1.sp
+                                    ),
+                                    color = palette.primary.copy(alpha = 0.65f),
+                                    maxLines = 1
+                                )
+                            }
+                            Text(
+                                text = ":${formattedClock.secondsText}",
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 22.sp,
+                                lineHeight = 26.sp,
+                                color = palette.accent
+                            )
+                        }
                     }
 
                     Text(
