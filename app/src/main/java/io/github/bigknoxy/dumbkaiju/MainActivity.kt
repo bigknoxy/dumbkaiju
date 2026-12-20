@@ -39,6 +39,7 @@ import io.github.bigknoxy.dumbkaiju.ui.screens.InsightsScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.IntelFeedScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.PluginsHubScreen
 import io.github.bigknoxy.dumbkaiju.ui.screens.SettingsScreen
+import io.github.bigknoxy.dumbkaiju.ui.screens.openGoogleFeed
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuTheme
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
@@ -203,6 +204,7 @@ private fun DumbKaijuApp(
                         onOpenInsights = { viewModel.navigateTo(LauncherScreen.INSIGHTS) },
                         onOpenSettings = { viewModel.navigateTo(LauncherScreen.SETTINGS) },
                         onOpenIntelFeed = { viewModel.navigateTo(LauncherScreen.INTEL_FEED) },
+                        onOpenGoogleFeed = { openGoogleFeed(context) },
                         onOpenPluginsHub = { viewModel.navigateTo(LauncherScreen.PLUGINS_HUB) },
                         onMediaPrevious = viewModel::dispatchMediaPrevious,
                         onMediaPlayPause = viewModel::dispatchMediaPlayPause,
@@ -251,6 +253,7 @@ private fun DumbKaijuApp(
                         onToggleGestureSwipeDownNotifications = viewModel::setGestureSwipeDownNotifications,
                         onToggleGestureSwipeUpApps = viewModel::setGestureSwipeUpApps,
                         onToggleGestureSwipeLeftFeed = viewModel::setGestureSwipeLeftFeed,
+                        onSelectSwipeRightFeedMode = viewModel::setSwipeRightFeedMode,
                         onSelectEssentialAppsViewMode = viewModel::setEssentialAppsViewMode,
                         onSelectDefaultMusicApp = viewModel::setDefaultMusicPackage,
                         onOpenDndPolicySettings = onOpenDndPolicySettings,
@@ -278,6 +281,11 @@ private fun DumbKaijuApp(
                         onTogglePluginCountdown = viewModel::setPluginCountdownEnabled,
                         onTogglePluginTimer = viewModel::setPluginTimerEnabled,
                         onTogglePluginArcade = viewModel::setPluginArcadeEnabled,
+                        onToggleIntelFeedTopic = viewModel::toggleIntelFeedTopic,
+                        onAddIntelFeedKeyword = viewModel::addIntelFeedKeyword,
+                        onRemoveIntelFeedKeyword = viewModel::removeIntelFeedKeyword,
+                        onAddIntelFeedCustomUrl = viewModel::addIntelFeedCustomUrl,
+                        onRemoveIntelFeedCustomUrl = viewModel::removeIntelFeedCustomUrl,
                         onOpenPluginsHub = { viewModel.navigateTo(LauncherScreen.PLUGINS_HUB) }
                     )
                 }
@@ -285,6 +293,14 @@ private fun DumbKaijuApp(
                 LauncherScreen.INTEL_FEED -> {
                     IntelFeedScreen(
                         intelFeedState = uiState.intelFeedState,
+                        selectedTopics = settings.intelFeedTopics,
+                        keywords = settings.intelFeedKeywords,
+                        customUrls = settings.intelFeedCustomUrls,
+                        onToggleTopic = viewModel::toggleIntelFeedTopic,
+                        onAddKeyword = viewModel::addIntelFeedKeyword,
+                        onRemoveKeyword = viewModel::removeIntelFeedKeyword,
+                        onAddCustomUrl = viewModel::addIntelFeedCustomUrl,
+                        onRemoveCustomUrl = viewModel::removeIntelFeedCustomUrl,
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
                         onRefresh = { viewModel.refreshIntelFeed(forceRefresh = true) }
                     )

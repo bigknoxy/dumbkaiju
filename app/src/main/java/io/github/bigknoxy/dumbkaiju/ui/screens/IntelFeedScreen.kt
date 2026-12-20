@@ -3,6 +3,7 @@ package io.github.bigknoxy.dumbkaiju.ui.screens
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,9 +17,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bigknoxy.dumbkaiju.data.FeedImageCache
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedItem
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
+import io.github.bigknoxy.dumbkaiju.ui.components.IntelFeedConfigSection
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -59,6 +64,14 @@ private val HEISEI_RULE_RED = Color(0xFFE60012)
 @Composable
 fun IntelFeedScreen(
     intelFeedState: IntelFeedUiState,
+    selectedTopics: Set<String>,
+    keywords: List<String>,
+    customUrls: List<String>,
+    onToggleTopic: (String) -> Unit,
+    onAddKeyword: (String) -> Unit,
+    onRemoveKeyword: (String) -> Unit,
+    onAddCustomUrl: (String) -> Unit,
+    onRemoveCustomUrl: (String) -> Unit,
     onNavigateHome: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
@@ -68,6 +81,7 @@ fun IntelFeedScreen(
     val context = LocalContext.current
     val currentOnNavigateHome by rememberUpdatedState(onNavigateHome)
     val retroColorFilter = remember(themeMode) { buildRetroFeedColorFilter(themeMode) }
+    var showTopicsPanel by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -152,11 +166,65 @@ fun IntelFeedScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp)
+                            .padding(end = 6.dp)
                     )
-                    KaijuButton(
-                        label = "[OPEN GOOGLE]",
-                        onClick = { openGoogleFeed(context) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        KaijuButton(
+                            label = "[TOPICS]",
+                            onClick = { showTopicsPanel = !showTopicsPanel },
+                            filled = showTopicsPanel,
+                            accent = showTopicsPanel,
+                            horizontalPadding = 8.dp
+                        )
+                        KaijuButton(
+                            label = "[OPEN GOOGLE]",
+                            onClick = { openGoogleFeed(context) },
+                            horizontalPadding = 8.dp
+                        )
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(visible = showTopicsPanel) {
+            KaijuPanel(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp),
+                accentBorder = true,
+                contentPadding = PaddingValues(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "FEED PERSONALIZATION",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent
+                        )
+                        KaijuButton(
+                            label = "[CLOSE]",
+                            onClick = { showTopicsPanel = false },
+                            horizontalPadding = 8.dp
+                        )
+                    }
+                    IntelFeedConfigSection(
+                        selectedTopics = selectedTopics,
+                        keywords = keywords,
+                        customUrls = customUrls,
+                        onToggleTopic = onToggleTopic,
+                        onAddKeyword = onAddKeyword,
+                        onRemoveKeyword = onRemoveKeyword,
+                        onAddCustomUrl = onAddCustomUrl,
+                        onRemoveCustomUrl = onRemoveCustomUrl
                     )
                 }
             }
@@ -484,7 +552,7 @@ private fun buildLuminanceTintColorFilter(
     return ColorFilter.colorMatrix(matrix)
 }
 
-private fun openGoogleFeed(context: Context) {
+internal fun openGoogleFeed(context: Context) {
     val launchIntent = context.packageManager
         .getLaunchIntentForPackage(GOOGLE_APP_PACKAGE)
         ?.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }

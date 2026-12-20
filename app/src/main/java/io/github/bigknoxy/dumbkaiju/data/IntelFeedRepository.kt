@@ -8,16 +8,75 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private const val GOOGLE_TOP_HEADLINES_RSS_URL = "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
+private const val BBC_WORLD_RSS_URL = "https://feeds.bbci.co.uk/news/world/rss.xml"
+
+private val TOPIC_RSS_URLS: Map<String, String> = mapOf(
+    "TECH" to "https://news.google.com/rss/headlines/section/topic/TECHNOLOGY?hl=en-US&gl=US&ceid=US:en",
+    "SCIENCE" to "https://news.google.com/rss/headlines/section/topic/SCIENCE?hl=en-US&gl=US&ceid=US:en",
+    "BUSINESS" to "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=en-US&gl=US&ceid=US:en",
+    "SPORTS" to "https://news.google.com/rss/headlines/section/topic/SPORTS?hl=en-US&gl=US&ceid=US:en",
+    "GAMING" to "https://news.google.com/rss/search?q=video+games&hl=en-US&gl=US&ceid=US:en",
+    "ENTERTAINMENT" to "https://news.google.com/rss/headlines/section/topic/ENTERTAINMENT?hl=en-US&gl=US&ceid=US:en",
+    "WORLD" to "https://news.google.com/rss/headlines/section/topic/WORLD?hl=en-US&gl=US&ceid=US:en"
+)
+
+fun sanitizeCustomFeedUrl(raw: String): String? {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val lower = trimmed.lowercase(Locale.US)
+    if (!lower.startsWith("http://") && !lower.startsWith("https://")) return null
+    val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
+    val host = parsed.host?.trim().orEmpty()
+    return if (host.isNotEmpty()) trimmed else null
+}
+
+fun buildFeedUrls(
+    topics: Set<String>,
+    keywords: List<String>,
+    customUrls: List<String>
+): List<String> {
+    val normalizedTopics = topics
+        .map { it.trim().uppercase(Locale.US) }
+        .filter { it in TOPIC_RSS_URLS }
+        .toSet()
+
+    val urls = buildList {
+        TOPIC_RSS_URLS.forEach { (topicKey, feedUrl) ->
+            if (topicKey in normalizedTopics) {
+                add(feedUrl)
+            }
+        }
+        keywords.forEach { rawKeyword ->
+            val trimmedKeyword = rawKeyword.trim()
+            if (trimmedKeyword.isNotEmpty()) {
+                val encoded = URLEncoder.encode(trimmedKeyword, "UTF-8")
+                add("https://news.google.com/rss/search?q=$encoded&hl=en-US&gl=US&ceid=US:en")
+            }
+        }
+        customUrls.forEach { rawUrl ->
+            sanitizeCustomFeedUrl(rawUrl)?.let { add(it) }
+        }
+    }.distinct()
+
+    return urls.ifEmpty {
+        listOf(GOOGLE_TOP_HEADLINES_RSS_URL, BBC_WORLD_RSS_URL)
+    }
+}
 
 data class IntelFeedItem(
     val title: String,
@@ -132,6 +191,7 @@ class IntelFeedRepository {
 
     private val cacheLock = Any()
     private var cachedItems: List<IntelFeedItem>? = null
+    private var cachedSignature: String? = null
     private var cachedAtMs: Long = 0L
 
     private data class FeedFetchResult(
@@ -139,43 +199,46 @@ class IntelFeedRepository {
         val errorMessage: String? = null
     )
 
-    suspend fun getFeed(forceRefresh: Boolean = false): IntelFeedUiState = withContext(Dispatchers.IO) {
+    fun invalidateCache() {
+        synchronized(cacheLock) {
+            cachedItems = null
+            cachedSignature = null
+            cachedAtMs = 0L
+        }
+    }
+
+    suspend fun getFeed(
+        topics: Set<String> = LauncherSettings.DEFAULT_INTEL_TOPICS,
+        keywords: List<String> = emptyList(),
+        customUrls: List<String> = emptyList(),
+        forceRefresh: Boolean = false
+    ): IntelFeedUiState = withContext(Dispatchers.IO) {
+        val urls = buildFeedUrls(topics, keywords, customUrls).take(MAX_FEED_URLS)
+        val signature = urls.joinToString("|")
         val now = System.currentTimeMillis()
         val cachedSnapshot = synchronized(cacheLock) {
             val existing = cachedItems
-            if (!forceRefresh && existing != null && (now - cachedAtMs) < CACHE_TTL_MS) {
+            val matchesSignature = cachedSignature == signature
+            if (!forceRefresh && existing != null && matchesSignature && (now - cachedAtMs) < CACHE_TTL_MS) {
                 return@withContext IntelFeedUiState.Ready(existing)
             }
-            existing
+            if (matchesSignature) existing else null
         }
 
         if (forceRefresh) {
             FeedImageCache.clearFailed()
         }
 
-        val (googleResult, bbcResult) = coroutineScope {
-            val googleDeferred = async { fetchFeed(GOOGLE_RSS_URL, DEFAULT_SOURCE) }
-            val bbcDeferred = async { fetchFeed(BBC_RSS_URL, BBC_SOURCE) }
-            googleDeferred.await() to bbcDeferred.await()
+        val results = coroutineScope {
+            urls.map { url ->
+                async { fetchFeed(url, defaultSourceForUrl(url)) }
+            }.awaitAll()
         }
 
-        val hasEnoughImageItems = (googleResult.items + bbcResult.items).count { it.imageUrl != null } >= 5
-        val nprResult = if (!hasEnoughImageItems) {
-            fetchFeed(NPR_RSS_URL, NPR_SOURCE)
-        } else {
-            FeedFetchResult()
-        }
-
-        val merged = mergeFeedItems(
-            googleItems = googleResult.items,
-            secondaryImageItems = bbcResult.items + nprResult.items
-        )
+        val merged = mergeFeedItems(results.map { it.items })
 
         if (merged.isEmpty()) {
-            val errorMsg = googleResult.errorMessage
-                ?: bbcResult.errorMessage
-                ?: nprResult.errorMessage
-                ?: "OFFLINE"
+            val errorMsg = results.firstNotNullOfOrNull { it.errorMessage } ?: "OFFLINE"
             return@withContext cachedSnapshot
                 ?.takeIf { !forceRefresh }
                 ?.let { IntelFeedUiState.Ready(it) }
@@ -184,9 +247,25 @@ class IntelFeedRepository {
 
         synchronized(cacheLock) {
             cachedItems = merged
+            cachedSignature = signature
             cachedAtMs = System.currentTimeMillis()
         }
         IntelFeedUiState.Ready(merged)
+    }
+
+    private fun defaultSourceForUrl(url: String): String {
+        val lower = url.lowercase(Locale.US)
+        return when {
+            "news.google.com" in lower -> DEFAULT_SOURCE
+            "bbci.co.uk" in lower -> BBC_SOURCE
+            else -> runCatching {
+                URI(url).host
+                    ?.removePrefix("www.")
+                    ?.removePrefix("feeds.")
+                    ?.uppercase(Locale.US)
+                    ?.takeIf { it.isNotBlank() }
+            }.getOrNull() ?: CUSTOM_RSS_SOURCE
+        }
     }
 
     private fun fetchFeed(url: String, defaultSource: String): FeedFetchResult {
@@ -218,39 +297,38 @@ class IntelFeedRepository {
         }
     }
 
-    private fun mergeFeedItems(
-        googleItems: List<IntelFeedItem>,
-        secondaryImageItems: List<IntelFeedItem>
-    ): List<IntelFeedItem> {
+    private fun mergeFeedItems(feedLists: List<List<IntelFeedItem>>): List<IntelFeedItem> {
         val seenLinks = HashSet<String>(MAX_ITEMS * 2)
         val seenTitles = HashSet<String>(MAX_ITEMS * 2)
 
         fun tryClaim(item: IntelFeedItem): Boolean {
+            val normLink = item.link.trim()
             val normTitle = item.title.lowercase(Locale.US).trim()
-            return seenLinks.add(item.link) && seenTitles.add(normTitle)
+            return seenLinks.add(normLink) && seenTitles.add(normTitle)
+        }
+
+        val interleaved = ArrayList<IntelFeedItem>()
+        val maxDepth = feedLists.maxOfOrNull { it.size } ?: 0
+        for (index in 0 until maxDepth) {
+            for (feed in feedLists) {
+                if (index < feed.size) {
+                    interleaved.add(feed[index])
+                }
+            }
         }
 
         val withImages = ArrayList<IntelFeedItem>(MAX_ITEMS)
         val withoutImages = ArrayList<IntelFeedItem>(MAX_ITEMS)
-
-        for (item in googleItems) {
-            if (item.imageUrl != null) withImages.add(item) else withoutImages.add(item)
-        }
-        for (item in secondaryImageItems) {
+        for (item in interleaved) {
             if (item.imageUrl != null) withImages.add(item) else withoutImages.add(item)
         }
 
         val result = ArrayList<IntelFeedItem>(MAX_ITEMS)
-        val imageTarget = if (withoutImages.isNotEmpty()) MAX_IMAGE_PRIORITY_ITEMS else MAX_ITEMS
         for (item in withImages) {
-            if (result.size >= imageTarget) break
-            if (tryClaim(item)) result.add(item)
-        }
-        for (item in withoutImages) {
             if (result.size >= MAX_ITEMS) break
             if (tryClaim(item)) result.add(item)
         }
-        for (item in withImages) {
+        for (item in withoutImages) {
             if (result.size >= MAX_ITEMS) break
             if (tryClaim(item)) result.add(item)
         }
@@ -458,19 +536,16 @@ class IntelFeedRepository {
     }
 
     companion object {
-        private const val GOOGLE_RSS_URL = "https://news.google.com/rss?hl=en-US&gl=US&ceid=US:en"
-        private const val BBC_RSS_URL = "https://feeds.bbci.co.uk/news/rss.xml"
-        private const val NPR_RSS_URL = "https://feeds.npr.org/1001/rss.xml"
         private const val CACHE_TTL_MS = 30L * 60L * 1000L
         private const val CONNECT_TIMEOUT_MS = 4_500
         private const val READ_TIMEOUT_MS = 4_500
-        private const val MAX_ITEMS = 15
-        private const val MAX_IMAGE_PRIORITY_ITEMS = 13
+        private const val MAX_FEED_URLS = 6
+        private const val MAX_ITEMS = 20
         private const val MAX_ITEMS_PER_FEED = 20
         private const val USER_AGENT = "DumbKaiju-Android"
         private const val DEFAULT_SOURCE = "WIRE"
-        private const val BBC_SOURCE = "BBC NEWS"
-        private const val NPR_SOURCE = "NPR"
+        private const val BBC_SOURCE = "BBC WORLD"
+        private const val CUSTOM_RSS_SOURCE = "RSS"
 
         private val IMG_TAG_REGEX = Regex(
             """<img\b[^>]*?\bsrc\s*=\s*(["'])([^"']+)\1[^>]*>""",

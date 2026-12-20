@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.util.Locale
 import java.util.UUID
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "dumbkaiju_prefs")
@@ -24,6 +25,11 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 enum class EssentialAppsViewMode {
     LIST,
     ICONS
+}
+
+enum class SwipeRightFeedMode {
+    KAIJU_INTEL,
+    GOOGLE_APP
 }
 
 data class AppFolder(
@@ -60,6 +66,10 @@ data class LauncherSettings(
     val gestureSwipeDownNotifications: Boolean = true,
     val gestureSwipeUpApps: Boolean = true,
     val gestureSwipeLeftFeed: Boolean = true,
+    val swipeRightFeedMode: SwipeRightFeedMode = SwipeRightFeedMode.KAIJU_INTEL,
+    val intelFeedTopics: Set<String> = DEFAULT_INTEL_TOPICS,
+    val intelFeedKeywords: List<String> = emptyList(),
+    val intelFeedCustomUrls: List<String> = emptyList(),
     val lastUpdateCheckMs: Long = 0L,
     val latestAvailableVersion: String = "",
     val latestApkUrl: String = "",
@@ -88,6 +98,16 @@ data class LauncherSettings(
         const val DEFAULT_COUNTDOWN_LABEL = "NEXT MISSION"
         const val MAX_ESSENTIAL_SLOTS = 12
         val VALID_CODE_LENGTHS = listOf(4, 6, 8)
+        val AVAILABLE_INTEL_TOPICS = listOf(
+            "TECH",
+            "SCIENCE",
+            "BUSINESS",
+            "SPORTS",
+            "GAMING",
+            "ENTERTAINMENT",
+            "WORLD"
+        )
+        val DEFAULT_INTEL_TOPICS = setOf("TECH", "SCIENCE")
 
         fun defaultCountdownTargetEpochDay(): Long = LocalDate.now().toEpochDay() + 7L
     }
@@ -117,6 +137,10 @@ class LauncherPreferences(private val context: Context) {
         val GESTURE_SWIPE_DOWN_NOTIFICATIONS = booleanPreferencesKey("gesture_swipe_down_notifications")
         val GESTURE_SWIPE_UP_APPS = booleanPreferencesKey("gesture_swipe_up_apps")
         val GESTURE_SWIPE_LEFT_FEED = booleanPreferencesKey("gesture_swipe_left_feed")
+        val SWIPE_RIGHT_FEED_MODE = stringPreferencesKey("swipe_right_feed_mode")
+        val INTEL_FEED_TOPICS = stringSetPreferencesKey("intel_feed_topics")
+        val INTEL_FEED_KEYWORDS = stringPreferencesKey("intel_feed_keywords")
+        val INTEL_FEED_CUSTOM_URLS = stringPreferencesKey("intel_feed_custom_urls")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
         val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
@@ -148,6 +172,9 @@ class LauncherPreferences(private val context: Context) {
         val rawViewMode = prefs[Keys.ESSENTIAL_APPS_VIEW_MODE]
         val essentialAppsViewMode = EssentialAppsViewMode.entries.firstOrNull { it.name == rawViewMode }
             ?: EssentialAppsViewMode.LIST
+        val rawSwipeRightMode = prefs[Keys.SWIPE_RIGHT_FEED_MODE]
+        val swipeRightFeedMode = SwipeRightFeedMode.entries.firstOrNull { it.name == rawSwipeRightMode }
+            ?: SwipeRightFeedMode.KAIJU_INTEL
 
         LauncherSettings(
             themeMode = themeMode,
@@ -171,6 +198,10 @@ class LauncherPreferences(private val context: Context) {
             gestureSwipeDownNotifications = prefs[Keys.GESTURE_SWIPE_DOWN_NOTIFICATIONS] ?: true,
             gestureSwipeUpApps = prefs[Keys.GESTURE_SWIPE_UP_APPS] ?: true,
             gestureSwipeLeftFeed = prefs[Keys.GESTURE_SWIPE_LEFT_FEED] ?: true,
+            swipeRightFeedMode = swipeRightFeedMode,
+            intelFeedTopics = prefs[Keys.INTEL_FEED_TOPICS] ?: LauncherSettings.DEFAULT_INTEL_TOPICS,
+            intelFeedKeywords = parseStringListJson(prefs[Keys.INTEL_FEED_KEYWORDS]),
+            intelFeedCustomUrls = parseStringListJson(prefs[Keys.INTEL_FEED_CUSTOM_URLS]),
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
             latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: "",
@@ -406,6 +437,63 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setSwipeRightFeedMode(mode: SwipeRightFeedMode) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.SWIPE_RIGHT_FEED_MODE] = mode.name
+        }
+    }
+
+    suspend fun toggleIntelFeedTopic(topic: String) {
+        val normalized = topic.trim().uppercase(Locale.US)
+        if (normalized !in LauncherSettings.AVAILABLE_INTEL_TOPICS) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[Keys.INTEL_FEED_TOPICS] ?: LauncherSettings.DEFAULT_INTEL_TOPICS).toMutableSet()
+            if (!current.add(normalized)) {
+                current.remove(normalized)
+            }
+            prefs[Keys.INTEL_FEED_TOPICS] = current
+        }
+    }
+
+    suspend fun addIntelFeedKeyword(keyword: String) {
+        val trimmed = keyword.trim()
+        if (trimmed.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val current = parseStringListJson(prefs[Keys.INTEL_FEED_KEYWORDS])
+            if (current.none { it.equals(trimmed, ignoreCase = true) }) {
+                prefs[Keys.INTEL_FEED_KEYWORDS] = serializeStringListJson(current + trimmed)
+            }
+        }
+    }
+
+    suspend fun removeIntelFeedKeyword(keyword: String) {
+        val trimmed = keyword.trim()
+        context.dataStore.edit { prefs ->
+            val updated = parseStringListJson(prefs[Keys.INTEL_FEED_KEYWORDS])
+                .filterNot { it.equals(trimmed, ignoreCase = true) }
+            prefs[Keys.INTEL_FEED_KEYWORDS] = serializeStringListJson(updated)
+        }
+    }
+
+    suspend fun addIntelFeedCustomUrl(url: String) {
+        val cleaned = sanitizeCustomFeedUrl(url) ?: return
+        context.dataStore.edit { prefs ->
+            val current = parseStringListJson(prefs[Keys.INTEL_FEED_CUSTOM_URLS])
+            if (current.none { it == cleaned }) {
+                prefs[Keys.INTEL_FEED_CUSTOM_URLS] = serializeStringListJson(current + cleaned)
+            }
+        }
+    }
+
+    suspend fun removeIntelFeedCustomUrl(url: String) {
+        val trimmed = url.trim()
+        context.dataStore.edit { prefs ->
+            val updated = parseStringListJson(prefs[Keys.INTEL_FEED_CUSTOM_URLS])
+                .filterNot { it == trimmed }
+            prefs[Keys.INTEL_FEED_CUSTOM_URLS] = serializeStringListJson(updated)
+        }
+    }
+
     suspend fun saveUpdateCheckResult(
         checkedAtMs: Long,
         availableVersion: String,
@@ -597,6 +685,40 @@ fun serializeChecklistItemsJson(items: List<ChecklistItem>): String {
             put("done", item.done)
         }
         array.put(obj)
+    }
+    return array.toString()
+}
+
+fun parseStringListJson(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val trimmed = raw.trim()
+    if (!trimmed.startsWith("[")) {
+        return trimmed.split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+    }
+    return runCatching {
+        val array = JSONArray(trimmed)
+        buildList {
+            val seen = HashSet<String>()
+            for (i in 0 until array.length()) {
+                val entry = array.optString(i).trim()
+                if (entry.isNotEmpty() && seen.add(entry)) {
+                    add(entry)
+                }
+            }
+        }
+    }.getOrDefault(emptyList())
+}
+
+fun serializeStringListJson(items: List<String>): String {
+    val array = JSONArray()
+    items.forEach { item ->
+        val trimmed = item.trim()
+        if (trimmed.isNotEmpty()) {
+            array.put(trimmed)
+        }
     }
     return array.toString()
 }
