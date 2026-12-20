@@ -78,6 +78,7 @@ import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.AppFolder
 import io.github.bigknoxy.dumbkaiju.data.AppIconCache
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
+import io.github.bigknoxy.dumbkaiju.data.ClockFormatter
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.readBatteryPercent
@@ -199,7 +200,13 @@ fun HomeScreen(
         }
     }
 
-    val timeFormat = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+    val formattedClock = remember(nowMillis, uiState.settings.use24HourClock) {
+        ClockFormatter.format(
+            epochMillis = nowMillis,
+            use24Hour = uiState.settings.use24HourClock,
+            includeSeconds = true
+        )
+    }
     val dateFormat = remember { SimpleDateFormat("EEE // yyyy-MM-dd", Locale.US) }
     val currentDate = remember(nowMillis) { Date(nowMillis) }
 
@@ -328,11 +335,32 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = timeFormat.format(currentDate),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = palette.primary
-                    )
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = formattedClock.timeText,
+                            style = MaterialTheme.typography.displayLarge,
+                            color = palette.primary,
+                            maxLines = 1
+                        )
+                        if (formattedClock.amPm != null) {
+                            Text(
+                                text = formattedClock.amPm,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 14.sp,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = palette.primary.copy(alpha = 0.65f),
+                                modifier = Modifier.padding(bottom = 7.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
                     KaijuCrestEmblem(
                         themeMode = uiState.settings.themeMode,
                         emblem = uiState.settings.kaijuEmblem,

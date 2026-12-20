@@ -52,6 +52,7 @@ data class LauncherSettings(
     val pauseCode: String = DEFAULT_PAUSE_CODE,
     val essentialsSeeded: Boolean = false,
     val hideStatusBar: Boolean = false,
+    val use24HourClock: Boolean = true,
     val defaultMusicPackage: String = "",
     val showWeatherCard: Boolean = true,
     val showCalendarCard: Boolean = true,
@@ -108,6 +109,7 @@ class LauncherPreferences(private val context: Context) {
         val PAUSE_CODE = stringPreferencesKey("pause_code")
         val ESSENTIALS_SEEDED = booleanPreferencesKey("essentials_seeded")
         val HIDE_STATUS_BAR = booleanPreferencesKey("hide_status_bar")
+        val USE_24_HOUR_CLOCK = booleanPreferencesKey("use_24_hour_clock")
         val DEFAULT_MUSIC_PACKAGE = stringPreferencesKey("default_music_package")
         val SHOW_WEATHER_CARD = booleanPreferencesKey("show_weather_card")
         val SHOW_CALENDAR_CARD = booleanPreferencesKey("show_calendar_card")
@@ -161,6 +163,7 @@ class LauncherPreferences(private val context: Context) {
             pauseCode = normalizeCode(rawCode, codeLength),
             essentialsSeeded = prefs[Keys.ESSENTIALS_SEEDED] ?: false,
             hideStatusBar = prefs[Keys.HIDE_STATUS_BAR] ?: false,
+            use24HourClock = prefs[Keys.USE_24_HOUR_CLOCK] ?: true,
             defaultMusicPackage = prefs[Keys.DEFAULT_MUSIC_PACKAGE] ?: "",
             showWeatherCard = prefs[Keys.SHOW_WEATHER_CARD] ?: true,
             showCalendarCard = prefs[Keys.SHOW_CALENDAR_CARD] ?: true,
@@ -352,6 +355,12 @@ class LauncherPreferences(private val context: Context) {
     suspend fun setHideStatusBar(hidden: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.HIDE_STATUS_BAR] = hidden
+        }
+    }
+
+    suspend fun setUse24HourClock(use24Hour: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.USE_24_HOUR_CLOCK] = use24Hour
         }
     }
 

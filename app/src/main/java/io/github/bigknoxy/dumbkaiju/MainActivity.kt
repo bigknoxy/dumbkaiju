@@ -243,6 +243,7 @@ private fun DumbKaijuApp(
                         onSelectTheme = viewModel::setThemeMode,
                         onToggleScanlines = viewModel::setScanlinesEnabled,
                         onToggleHideStatusBar = viewModel::setHideStatusBar,
+                        onSelectUse24HourClock = viewModel::setUse24HourClock,
                         onSelectEmblem = viewModel::setKaijuEmblem,
                         onToggleRoarSound = viewModel::setRoarSoundEnabled,
                         onToggleWeatherCard = viewModel::setShowWeatherCard,
