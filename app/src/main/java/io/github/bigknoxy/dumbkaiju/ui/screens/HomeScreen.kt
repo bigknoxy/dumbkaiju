@@ -81,6 +81,7 @@ import io.github.bigknoxy.dumbkaiju.data.AppInfo
 import io.github.bigknoxy.dumbkaiju.data.ClockFormatter
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
+import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
 import io.github.bigknoxy.dumbkaiju.data.readBatteryPercent
 import io.github.bigknoxy.dumbkaiju.data.readNetworkLabel
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
@@ -112,6 +113,7 @@ fun HomeScreen(
     onOpenInsights: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIntelFeed: () -> Unit,
+    onOpenGoogleFeed: () -> Unit,
     onOpenPluginsHub: () -> Unit,
     onMediaPrevious: () -> Unit,
     onMediaPlayPause: () -> Unit,
@@ -241,8 +243,10 @@ fun HomeScreen(
     val currentSwipeDownEnabled by rememberUpdatedState(uiState.settings.gestureSwipeDownNotifications)
     val currentSwipeUpEnabled by rememberUpdatedState(uiState.settings.gestureSwipeUpApps)
     val currentSwipeRightEnabled by rememberUpdatedState(uiState.settings.gestureSwipeLeftFeed)
+    val currentSwipeRightMode by rememberUpdatedState(uiState.settings.swipeRightFeedMode)
     val currentOnOpenDrawer by rememberUpdatedState(onOpenDrawer)
     val currentOnOpenIntelFeed by rememberUpdatedState(onOpenIntelFeed)
+    val currentOnOpenGoogleFeed by rememberUpdatedState(onOpenGoogleFeed)
 
     Column(
         modifier = modifier
@@ -272,7 +276,10 @@ fun HomeScreen(
                             }
                         } else if (absX > absY && absX >= thresholdPx) {
                             if (totalDragX > 0f && currentSwipeRightEnabled) {
-                                currentOnOpenIntelFeed()
+                                when (currentSwipeRightMode) {
+                                    SwipeRightFeedMode.KAIJU_INTEL -> currentOnOpenIntelFeed()
+                                    SwipeRightFeedMode.GOOGLE_APP -> currentOnOpenGoogleFeed()
+                                }
                             }
                         }
                         totalDragX = 0f

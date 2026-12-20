@@ -47,7 +47,9 @@ import androidx.compose.ui.window.DialogProperties
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
+import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
+import io.github.bigknoxy.dumbkaiju.ui.components.IntelFeedConfigSection
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuCrestEmblem
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
@@ -81,6 +83,7 @@ fun SettingsScreen(
     onToggleGestureSwipeDownNotifications: (Boolean) -> Unit,
     onToggleGestureSwipeUpApps: (Boolean) -> Unit,
     onToggleGestureSwipeLeftFeed: (Boolean) -> Unit,
+    onSelectSwipeRightFeedMode: (SwipeRightFeedMode) -> Unit,
     onSelectEssentialAppsViewMode: (EssentialAppsViewMode) -> Unit,
     onSelectDefaultMusicApp: (String) -> Unit,
     onOpenDndPolicySettings: () -> Unit,
@@ -104,6 +107,11 @@ fun SettingsScreen(
     onTogglePluginCountdown: (Boolean) -> Unit,
     onTogglePluginTimer: (Boolean) -> Unit,
     onTogglePluginArcade: (Boolean) -> Unit,
+    onToggleIntelFeedTopic: (String) -> Unit,
+    onAddIntelFeedKeyword: (String) -> Unit,
+    onRemoveIntelFeedKeyword: (String) -> Unit,
+    onAddIntelFeedCustomUrl: (String) -> Unit,
+    onRemoveIntelFeedCustomUrl: (String) -> Unit,
     onOpenPluginsHub: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -757,12 +765,49 @@ fun SettingsScreen(
                             )
                             ToggleSettingRow(
                                 title = "SWIPE RIGHT -> INTEL FEED",
-                                subtitle = "OPEN KAIJU-THEMED NEWS WIRE",
+                                subtitle = "OPEN INTEL FEED OR GOOGLE APP ON SWIPE RIGHT",
                                 enabled = settings.gestureSwipeLeftFeed,
                                 onToggle = {
                                     onToggleGestureSwipeLeftFeed(!settings.gestureSwipeLeftFeed)
                                 }
                             )
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "SWIPE RIGHT MODE",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.primary
+                                )
+                                Text(
+                                    text = if (settings.swipeRightFeedMode == SwipeRightFeedMode.KAIJU_INTEL) {
+                                        "OPEN KAIJU RETRO INTEL WIRE"
+                                    } else {
+                                        "LAUNCH GOOGLE APP FEED"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    val isKaiju = settings.swipeRightFeedMode == SwipeRightFeedMode.KAIJU_INTEL
+                                    val isGoogle = settings.swipeRightFeedMode == SwipeRightFeedMode.GOOGLE_APP
+                                    KaijuButton(
+                                        label = "[KAIJU INTEL]",
+                                        onClick = { onSelectSwipeRightFeedMode(SwipeRightFeedMode.KAIJU_INTEL) },
+                                        filled = isKaiju,
+                                        accent = isKaiju,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    KaijuButton(
+                                        label = "[GOOGLE APP]",
+                                        onClick = { onSelectSwipeRightFeedMode(SwipeRightFeedMode.GOOGLE_APP) },
+                                        filled = isGoogle,
+                                        accent = isGoogle,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -790,6 +835,30 @@ fun SettingsScreen(
                                 subtitle = "NEXT EVENT + 7-DAY UPCOMING AGENDA",
                                 enabled = settings.showCalendarCard,
                                 onToggle = { onToggleCalendarCard(!settings.showCalendarCard) }
+                            )
+                        }
+                    }
+
+                    // Intel Feed Personalization
+                    KaijuPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "INTEL FEED // TOPICS & SOURCES",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accent
+                            )
+                            IntelFeedConfigSection(
+                                selectedTopics = settings.intelFeedTopics,
+                                keywords = settings.intelFeedKeywords,
+                                customUrls = settings.intelFeedCustomUrls,
+                                onToggleTopic = onToggleIntelFeedTopic,
+                                onAddKeyword = onAddIntelFeedKeyword,
+                                onRemoveKeyword = onRemoveIntelFeedKeyword,
+                                onAddCustomUrl = onAddIntelFeedCustomUrl,
+                                onRemoveCustomUrl = onRemoveIntelFeedCustomUrl
                             )
                         }
                     }

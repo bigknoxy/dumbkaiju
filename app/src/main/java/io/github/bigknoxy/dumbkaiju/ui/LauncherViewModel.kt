@@ -22,6 +22,7 @@ import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
+import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
 import io.github.bigknoxy.dumbkaiju.data.UpdateCheckResult
 import io.github.bigknoxy.dumbkaiju.data.UpdateDownloadStatus
 import io.github.bigknoxy.dumbkaiju.data.UsageStatsHelper
@@ -204,7 +205,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             _uiState.update { it.copy(intelFeedState = IntelFeedUiState.Loading) }
         }
         viewModelScope.launch {
-            val result = intelFeedRepository.getFeed(forceRefresh = forceRefresh)
+            val settings = preferences.settingsFlow.first()
+            val result = intelFeedRepository.getFeed(
+                topics = settings.intelFeedTopics,
+                keywords = settings.intelFeedKeywords,
+                customUrls = settings.intelFeedCustomUrls,
+                forceRefresh = forceRefresh
+            )
             _uiState.update { it.copy(intelFeedState = result) }
         }
     }
@@ -408,6 +415,53 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setGestureSwipeLeftFeed(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setGestureSwipeLeftFeed(enabled)
+        }
+    }
+
+    fun setSwipeRightFeedMode(mode: SwipeRightFeedMode) {
+        viewModelScope.launch {
+            preferences.setSwipeRightFeedMode(mode)
+        }
+    }
+
+    fun toggleIntelFeedTopic(topic: String) {
+        updateIntelFeedConfig {
+            preferences.toggleIntelFeedTopic(topic)
+        }
+    }
+
+    fun addIntelFeedKeyword(keyword: String) {
+        if (keyword.isBlank()) return
+        updateIntelFeedConfig {
+            preferences.addIntelFeedKeyword(keyword)
+        }
+    }
+
+    fun removeIntelFeedKeyword(keyword: String) {
+        updateIntelFeedConfig {
+            preferences.removeIntelFeedKeyword(keyword)
+        }
+    }
+
+    fun addIntelFeedCustomUrl(url: String) {
+        updateIntelFeedConfig {
+            preferences.addIntelFeedCustomUrl(url)
+        }
+    }
+
+    fun removeIntelFeedCustomUrl(url: String) {
+        updateIntelFeedConfig {
+            preferences.removeIntelFeedCustomUrl(url)
+        }
+    }
+
+    private fun updateIntelFeedConfig(mutation: suspend () -> Unit) {
+        viewModelScope.launch {
+            mutation()
+            intelFeedRepository.invalidateCache()
+            if (_uiState.value.currentScreen == LauncherScreen.INTEL_FEED) {
+                refreshIntelFeed(forceRefresh = true)
+            }
         }
     }
 
