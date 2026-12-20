@@ -745,9 +745,8 @@ fun HomeScreen(
                 ) {
                     if (uiState.settings.hasAnyPluginEnabled) {
                         KaijuButton(
-                            label = "[APPS]",
-                            onClick = onOpenDrawer,
-                            accent = true,
+                            label = "[SETTINGS]",
+                            onClick = onOpenSettings,
                             horizontalPadding = 6.dp,
                             modifier = Modifier.weight(1f)
                         )
@@ -758,22 +757,23 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f)
                         )
                         KaijuButton(
-                            label = "[SETTINGS]",
-                            onClick = onOpenSettings,
+                            label = "[APPS]",
+                            onClick = onOpenDrawer,
+                            accent = true,
                             horizontalPadding = 6.dp,
                             modifier = Modifier.weight(1f)
                         )
                     } else {
                         KaijuButton(
+                            label = "[SETTINGS]",
+                            onClick = onOpenSettings,
+                            modifier = Modifier.weight(1f)
+                        )
+                        KaijuButton(
                             label = "[APPS]",
                             onClick = onOpenDrawer,
                             accent = true,
                             modifier = Modifier.weight(1.25f)
-                        )
-                        KaijuButton(
-                            label = "[SETTINGS]",
-                            onClick = onOpenSettings,
-                            modifier = Modifier.weight(1f)
                         )
                     }
                 }
