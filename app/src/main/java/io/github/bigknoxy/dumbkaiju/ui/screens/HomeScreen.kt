@@ -32,7 +32,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -62,6 +69,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,6 +80,7 @@ import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.AppFolder
 import io.github.bigknoxy.dumbkaiju.data.AppIconCache
 import io.github.bigknoxy.dumbkaiju.data.AppInfo
+import io.github.bigknoxy.dumbkaiju.data.ChecklistItem
 import io.github.bigknoxy.dumbkaiju.data.DeviceStatusMonitor
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
@@ -87,6 +96,7 @@ import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.versionedHeaderBadge
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
@@ -112,6 +122,9 @@ fun HomeScreen(
     onInstallUpdate: () -> Unit,
     onRefreshWeather: () -> Unit,
     onRefreshCalendar: () -> Unit,
+    onAddChecklistItem: (String) -> Unit,
+    onToggleChecklistItem: (String) -> Unit,
+    onDeleteChecklistItem: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -290,162 +303,91 @@ fun HomeScreen(
         }
 
         // User-curated Essential Apps & Folders (List or Themed 4-Column Icon Grid)
+        // When the Field Checklist plugin is enabled, this panel becomes a 2-page pager.
         KaijuPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             contentPadding = PaddingValues(10.dp)
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "ESSENTIAL CHANNELS [${channelItems.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}]",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent
-                    )
-                    Text(
-                        text = "HOLD TO UNPIN",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
+            if (uiState.settings.pluginChecklistEnabled) {
+                val pagerState = rememberPagerState(pageCount = { 2 })
+                val coroutineScope = rememberCoroutineScope()
 
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var totalX = 0f
+                                var totalY = 0f
+                                var lockedHorizontal = false
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                    if (!change.pressed) break
+                                    if (change.isConsumed) continue
+                                    val delta = change.positionChange()
+                                    totalX += delta.x
+                                    totalY += delta.y
+                                    if (!lockedHorizontal &&
+                                        abs(totalX) > viewConfiguration.touchSlop &&
+                                        abs(totalX) > abs(totalY)
+                                    ) {
+                                        lockedHorizontal = true
+                                    }
+                                    if (lockedHorizontal) {
+                                        change.consume()
+                                    }
+                                }
+                            }
+                        }
                 ) {
-                    if (channelItems.isEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(width = palette.borderWidthDp.dp, color = palette.border)
-                                .padding(16.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = "NO ESSENTIAL APPS PINNED",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = palette.primary
-                                )
-                                Text(
-                                    text = "OPEN [APPS] AND LONG-PRESS AN APP TO PIN UP TO ${LauncherSettings.MAX_ESSENTIAL_SLOTS} SLOTS.",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.muted
-                                )
-                            }
-                        }
-                    } else if (uiState.settings.essentialAppsViewMode == EssentialAppsViewMode.ICONS) {
-                        val iconColorFilter = remember(palette) { buildThemeIconColorFilter(palette) }
-                        val rows = remember(channelItems) { channelItems.chunked(4) }
-
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            rows.forEach { rowItems ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    rowItems.forEach { item ->
-                                        when (item) {
-                                            is EssentialChannelItem.Folder -> {
-                                                EssentialFolderTile(
-                                                    folder = item.folder,
-                                                    appCount = item.apps.size,
-                                                    onClick = { activeFolderId = item.folder.id },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-
-                                            is EssentialChannelItem.App -> {
-                                                val isRestricted =
-                                                    item.app.packageName in uiState.settings.restrictedPackages
-                                                EssentialIconTile(
-                                                    app = item.app,
-                                                    isRestricted = isRestricted,
-                                                    iconColorFilter = iconColorFilter,
-                                                    onClick = { onAppClick(item.app) },
-                                                    onLongClick = { onUnpinEssential(item.app.packageName) },
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                            }
-                                        }
-                                    }
-                                    repeat(4 - rowItems.size) {
-                                        Spacer(modifier = Modifier.weight(1f))
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        userScrollEnabled = true
+                    ) { page ->
+                        when (page) {
+                            0 -> EssentialChannelsPanelPage(
+                                channelItems = channelItems,
+                                viewMode = uiState.settings.essentialAppsViewMode,
+                                restrictedPackages = uiState.settings.restrictedPackages,
+                                onAppClick = onAppClick,
+                                onUnpinEssential = onUnpinEssential,
+                                onFolderClick = { folderId -> activeFolderId = folderId },
+                                pageIndicator = "[1/2 \u25B8]",
+                                onPageIndicatorClick = {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(1)
                                     }
                                 }
-                            }
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            channelItems.forEachIndexed { index, item ->
-                                when (item) {
-                                    is EssentialChannelItem.Folder -> {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .background(palette.surfaceElevated)
-                                                .border(
-                                                    width = palette.borderWidthDp.dp,
-                                                    color = palette.accent
-                                                )
-                                                .clickable { activeFolderId = item.folder.id }
-                                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                text = "[DIR] ${item.folder.name.uppercase(Locale.US)} (${item.apps.size})",
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = ">",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = palette.accent,
-                                                modifier = Modifier.padding(start = 8.dp)
-                                            )
-                                        }
-                                    }
+                            )
 
-                                    is EssentialChannelItem.App -> {
-                                        val isRestricted =
-                                            item.app.packageName in uiState.settings.restrictedPackages
-                                        EssentialAppListRow(
-                                            slotNumber = (index + 1).toString().padStart(2, '0'),
-                                            app = item.app,
-                                            isRestricted = isRestricted,
-                                            onClick = { onAppClick(item.app) },
-                                            onLongClick = { onUnpinEssential(item.app.packageName) }
-                                        )
+                            else -> FieldChecklistPanelPage(
+                                items = uiState.settings.checklistItems,
+                                onAddItem = onAddChecklistItem,
+                                onToggleItem = onToggleChecklistItem,
+                                onDeleteItem = onDeleteChecklistItem,
+                                onBackToEssential = {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(0)
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
+            } else {
+                EssentialChannelsPanelPage(
+                    channelItems = channelItems,
+                    viewMode = uiState.settings.essentialAppsViewMode,
+                    restrictedPackages = uiState.settings.restrictedPackages,
+                    onAppClick = onAppClick,
+                    onUnpinEssential = onUnpinEssential,
+                    onFolderClick = { folderId -> activeFolderId = folderId }
+                )
             }
         }
 
@@ -599,6 +541,347 @@ fun HomeScreen(
             },
             onDismiss = { activeFolderId = null }
         )
+    }
+}
+
+@Composable
+private fun EssentialChannelsPanelPage(
+    channelItems: List<EssentialChannelItem>,
+    viewMode: EssentialAppsViewMode,
+    restrictedPackages: Set<String>,
+    onAppClick: (AppInfo) -> Unit,
+    onUnpinEssential: (String) -> Unit,
+    onFolderClick: (String) -> Unit,
+    pageIndicator: String? = null,
+    onPageIndicatorClick: (() -> Unit)? = null
+) {
+    val palette = LocalKaijuPalette.current
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "ESSENTIAL CHANNELS [${channelItems.size}/${LauncherSettings.MAX_ESSENTIAL_SLOTS}]",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.accent,
+                maxLines = 1
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "HOLD TO UNPIN",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted,
+                    maxLines = 1
+                )
+                if (pageIndicator != null && onPageIndicatorClick != null) {
+                    Text(
+                        text = pageIndicator,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clickable(onClick = onPageIndicatorClick)
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+        ) {
+            if (channelItems.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(width = palette.borderWidthDp.dp, color = palette.border)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "NO ESSENTIAL APPS PINNED",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.primary
+                        )
+                        Text(
+                            text = "OPEN [APPS] AND LONG-PRESS AN APP TO PIN UP TO ${LauncherSettings.MAX_ESSENTIAL_SLOTS} SLOTS.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.muted
+                        )
+                    }
+                }
+            } else if (viewMode == EssentialAppsViewMode.ICONS) {
+                val iconColorFilter = remember(palette) { buildThemeIconColorFilter(palette) }
+                val rows = remember(channelItems) { channelItems.chunked(4) }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rows.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowItems.forEach { item ->
+                                when (item) {
+                                    is EssentialChannelItem.Folder -> {
+                                        EssentialFolderTile(
+                                            folder = item.folder,
+                                            appCount = item.apps.size,
+                                            onClick = { onFolderClick(item.folder.id) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+
+                                    is EssentialChannelItem.App -> {
+                                        val isRestricted =
+                                            item.app.packageName in restrictedPackages
+                                        EssentialIconTile(
+                                            app = item.app,
+                                            isRestricted = isRestricted,
+                                            iconColorFilter = iconColorFilter,
+                                            onClick = { onAppClick(item.app) },
+                                            onLongClick = { onUnpinEssential(item.app.packageName) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(4 - rowItems.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    channelItems.forEachIndexed { index, item ->
+                        when (item) {
+                            is EssentialChannelItem.Folder -> {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(palette.surfaceElevated)
+                                        .border(
+                                            width = palette.borderWidthDp.dp,
+                                            color = palette.accent
+                                        )
+                                        .clickable { onFolderClick(item.folder.id) }
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "[DIR] ${item.folder.name.uppercase(Locale.US)} (${item.apps.size})",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = ">",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.accent,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            }
+
+                            is EssentialChannelItem.App -> {
+                                val isRestricted =
+                                    item.app.packageName in restrictedPackages
+                                EssentialAppListRow(
+                                    slotNumber = (index + 1).toString().padStart(2, '0'),
+                                    app = item.app,
+                                    isRestricted = isRestricted,
+                                    onClick = { onAppClick(item.app) },
+                                    onLongClick = { onUnpinEssential(item.app.packageName) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FieldChecklistPanelPage(
+    items: List<ChecklistItem>,
+    onAddItem: (String) -> Unit,
+    onToggleItem: (String) -> Unit,
+    onDeleteItem: (String) -> Unit,
+    onBackToEssential: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+    var draft by remember { mutableStateOf("") }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "FIELD CHECKLIST",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.accent,
+                maxLines = 1
+            )
+            Text(
+                text = "[\u25C2 2/2]",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = palette.accent,
+                maxLines = 1,
+                modifier = Modifier
+                    .clickable(onClick = onBackToEssential)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(palette.surfaceElevated)
+                    .border(width = palette.borderWidthDp.dp, color = palette.border)
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            ) {
+                if (draft.isEmpty()) {
+                    Text(
+                        text = "NEW TASK...",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it.take(64) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.primary),
+                    cursorBrush = SolidColor(palette.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            KaijuButton(
+                label = "[+]",
+                onClick = {
+                    val trimmed = draft.trim()
+                    if (trimmed.isNotEmpty()) {
+                        onAddItem(trimmed)
+                        draft = ""
+                    }
+                },
+                accent = true,
+                enabled = draft.trim().isNotEmpty(),
+                horizontalPadding = 10.dp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+
+        if (items.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .border(width = palette.borderWidthDp.dp, color = palette.border)
+                    .padding(12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "NO ACTIVE TASKS \u2014 ADD ONE ABOVE",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(items = items, key = { it.id }) { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (item.done) palette.surface else palette.surfaceElevated)
+                            .border(
+                                width = palette.borderWidthDp.dp,
+                                color = if (item.done) palette.border else palette.accent
+                            )
+                            .clickable { onToggleItem(item.id) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (item.done) "[V]" else "[ ]",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (item.done) palette.muted else palette.accent
+                        )
+                        Text(
+                            text = item.text.uppercase(Locale.US),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                textDecoration = if (item.done) {
+                                    TextDecoration.LineThrough
+                                } else {
+                                    TextDecoration.None
+                                }
+                            ),
+                            color = if (item.done) palette.muted else palette.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "[X]",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.danger,
+                            modifier = Modifier
+                                .clickable { onDeleteItem(item.id) }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
