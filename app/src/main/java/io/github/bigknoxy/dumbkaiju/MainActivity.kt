@@ -228,7 +228,10 @@ private fun DumbKaijuApp(
                         onCheckForUpdates = viewModel::checkForUpdatesIfDue,
                         onInstallUpdate = viewModel::downloadAndInstallUpdate,
                         onRefreshWeather = { viewModel.refreshWeather(forceRefresh = true) },
-                        onRefreshCalendar = viewModel::refreshCalendar
+                        onRefreshCalendar = viewModel::refreshCalendar,
+                        onAddChecklistItem = viewModel::addChecklistItem,
+                        onToggleChecklistItem = viewModel::toggleChecklistItem,
+                        onDeleteChecklistItem = viewModel::deleteChecklistItem
                     )
                 }
 
