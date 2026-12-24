@@ -56,6 +56,31 @@ enum class KaijuTheme(
         key = "PIXEL_8BIT",
         displayName = "8-bit Pixel",
         shortLabel = "8BIT"
+    ),
+    AMBER_RADAR(
+        key = "AMBER_RADAR",
+        displayName = "Amber Radar",
+        shortLabel = "AMBER"
+    ),
+    PACIFIC_BACKLIGHT(
+        key = "PACIFIC_BACKLIGHT",
+        displayName = "Pacific Backlight",
+        shortLabel = "PACIF"
+    ),
+    GLACIER_ICE(
+        key = "GLACIER_ICE",
+        displayName = "Glacier Ice",
+        shortLabel = "GLAC"
+    ),
+    EINK_PAPER(
+        key = "EINK_PAPER",
+        displayName = "E-Ink Paper",
+        shortLabel = "EINK"
+    ),
+    BSOD_CRASH(
+        key = "BSOD_CRASH",
+        displayName = "BSOD Crash",
+        shortLabel = "BSOD"
     );
 
     companion object {

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
+import io.github.bigknoxy.dumbkaiju.data.KaijuBackdropStyle
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
@@ -73,6 +75,7 @@ fun SettingsScreen(
     uiState: LauncherUiState,
     onNavigateHome: () -> Unit,
     onSelectTheme: (KaijuThemeMode) -> Unit,
+    onSelectLockBackdrop: (KaijuBackdropStyle) -> Unit,
     onToggleScanlines: (Boolean) -> Unit,
     onToggleHideStatusBar: (Boolean) -> Unit,
     onSelectUse24HourClock: (Boolean) -> Unit,
@@ -232,45 +235,84 @@ fun SettingsScreen(
                                 color = palette.accent
                             )
 
-                            KaijuThemeMode.entries.forEach { mode ->
-                                val selected = settings.themeMode == mode
-                                val modePalette = paletteForMode(mode)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(if (selected) palette.surfaceElevated else palette.surface)
-                                        .border(
-                                            width = palette.borderWidthDp.dp,
-                                            color = if (selected) palette.accent else palette.border
-                                        )
-                                        .clickable { onSelectTheme(mode) }
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = if (selected) "[*] ${modePalette.displayName}" else "[ ] ${modePalette.displayName}",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = if (selected) palette.accent else palette.primary
-                                        )
-                                        Text(
-                                            text = modePalette.headerBadge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = palette.muted
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .background(modePalette.background)
-                                            .border(1.dp, modePalette.primary)
-                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            val themeRows = remember { KaijuThemeMode.entries.chunked(2) }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                themeRows.forEach { rowModes ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Text(
-                                            text = "Aa",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = modePalette.primary
-                                        )
+                                        rowModes.forEach { mode ->
+                                            val selected = settings.themeMode == mode
+                                            val modePalette = paletteForMode(mode)
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .background(if (selected) palette.surfaceElevated else palette.surface)
+                                                    .border(
+                                                        width = if (selected) 2.dp else palette.borderWidthDp.dp,
+                                                        color = if (selected) palette.accent else palette.border
+                                                    )
+                                                    .clickable { onSelectTheme(mode) }
+                                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .background(modePalette.background)
+                                                        .border(1.dp, modePalette.border)
+                                                        .padding(horizontal = 6.dp, vertical = 5.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(11.dp)
+                                                            .background(modePalette.primary)
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(8.dp)
+                                                            .background(modePalette.accent)
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(6.dp)
+                                                            .background(modePalette.muted)
+                                                    )
+                                                    Spacer(modifier = Modifier.weight(1f))
+                                                    Text(
+                                                        text = "Aa",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = modePalette.primary,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                Text(
+                                                    text = if (selected) {
+                                                        "[*] ${modePalette.displayName}"
+                                                    } else {
+                                                        modePalette.displayName
+                                                    },
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) palette.accent else palette.primary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = modePalette.headerBadge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.muted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (rowModes.size < 2) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        }
                                     }
                                 }
                             }
@@ -330,6 +372,75 @@ fun SettingsScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // Lock Screen Backdrop Picker
+                    KaijuPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "LOCK SCREEN BACKDROP",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.accent
+                                )
+                                Text(
+                                    text = settings.lockBackdropStyle.name.replace('_', ' '),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.primary
+                                )
+                            }
+                            val backdropRows = remember { KaijuBackdropStyle.entries.chunked(3) }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                backdropRows.forEach { rowStyles ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        rowStyles.forEach { style ->
+                                            val selected = settings.lockBackdropStyle == style
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .background(if (selected) palette.surfaceElevated else palette.surface)
+                                                    .border(
+                                                        width = if (selected) 2.dp else palette.borderWidthDp.dp,
+                                                        color = if (selected) palette.accent else palette.border
+                                                    )
+                                                    .clickable { onSelectLockBackdrop(style) }
+                                                    .padding(horizontal = 4.dp, vertical = 10.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = style.name.replace('_', ' '),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                    color = if (selected) palette.accent else palette.primary,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        if (rowStyles.size < 3) {
+                                            repeat(3 - rowStyles.size) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "PURE-CANVAS LOCK SCREEN ARTWORK // TINTED TO ACTIVE THEME",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
                         }
                     }
 

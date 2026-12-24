@@ -181,8 +181,8 @@ private fun DumbKaijuApp(
                 @Suppress("DEPRECATION")
                 window.navigationBarColor = palette.background.toArgb()
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = palette.isLightBackground
-                controller.isAppearanceLightNavigationBars = palette.isLightBackground
+                controller.isAppearanceLightStatusBars = palette.isLight
+                controller.isAppearanceLightNavigationBars = palette.isLight
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 if (settings.hideStatusBar) {
@@ -260,6 +260,7 @@ private fun DumbKaijuApp(
                         uiState = uiState,
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
                         onSelectTheme = viewModel::setThemeMode,
+                        onSelectLockBackdrop = viewModel::setLockBackdropStyle,
                         onToggleScanlines = viewModel::setScanlinesEnabled,
                         onToggleHideStatusBar = viewModel::setHideStatusBar,
                         onSelectUse24HourClock = viewModel::setUse24HourClock,

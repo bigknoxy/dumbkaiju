@@ -54,9 +54,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,6 +84,7 @@ import io.github.bigknoxy.dumbkaiju.data.WeatherRepository
 import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuCrestEmblem
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuLockBackdrop
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
 import io.github.bigknoxy.dumbkaiju.ui.components.LiveClockTicker
 import io.github.bigknoxy.dumbkaiju.ui.components.rememberAnimationsEnabled
@@ -100,11 +99,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 class KaijuLockActivity : ComponentActivity() {
 
@@ -253,8 +248,8 @@ private fun KaijuLockScreen(
                 @Suppress("DEPRECATION")
                 window.navigationBarColor = palette.background.toArgb()
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = palette.isLightBackground
-                controller.isAppearanceLightNavigationBars = palette.isLightBackground
+                controller.isAppearanceLightStatusBars = palette.isLight
+                controller.isAppearanceLightNavigationBars = palette.isLight
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 if (settings.hideStatusBar) {
@@ -306,8 +301,12 @@ private fun KaijuLockScreen(
                     )
                 }
         ) {
-            // 1. Full-Screen Kaiju Radar Backdrop (100% Compose Canvas)
-            KaijuRadarBackdrop(palette = palette, animationsEnabled = animationsEnabled)
+            // 1. Full-Screen Selectable Lock Backdrop (100% Compose Canvas)
+            KaijuLockBackdrop(
+                style = settings.lockBackdropStyle,
+                palette = palette,
+                animationsEnabled = animationsEnabled
+            )
 
             // Corner Containment Brackets inside safe system bar insets
             ContainmentCornerBrackets(
@@ -467,138 +466,6 @@ private fun LockClockReadout(
             letterSpacing = 1.6.sp,
             color = palette.muted
         )
-    }
-}
-
-@Composable
-private fun KaijuRadarBackdrop(
-    palette: KaijuPalette,
-    animationsEnabled: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val sweepAngle = if (animationsEnabled) {
-        val infiniteTransition = rememberInfiniteTransition(label = "kaijuRadar")
-        val angle by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "radarSweep"
-        )
-        angle
-    } else {
-        0f
-    }
-
-    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 12f), 0f) }
-
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val center = Offset(w * 0.5f, h * 0.43f)
-        val minDim = min(w, h)
-        val maxRadarR = minDim * 0.68f
-
-        // Subtle radial ambient sonar glow
-        drawCircle(
-            brush = Brush.radialGradient(
-                colorStops = arrayOf(
-                    0.0f to palette.accent.copy(alpha = 0.08f),
-                    0.45f to palette.primary.copy(alpha = 0.04f),
-                    1.0f to Color.Transparent
-                ),
-                center = center,
-                radius = maxRadarR
-            ),
-            radius = maxRadarR,
-            center = center
-        )
-
-        // Concentric sonar/radar rings
-        val ringFractions = floatArrayOf(0.18f, 0.30f, 0.43f, 0.56f, 0.69f)
-        ringFractions.forEachIndexed { index, frac ->
-            val r = minDim * frac
-            val isAccentRing = index == 2
-            drawCircle(
-                color = if (isAccentRing) {
-                    palette.accent.copy(alpha = 0.16f)
-                } else {
-                    palette.primary.copy(alpha = 0.09f)
-                },
-                radius = r,
-                center = center,
-                style = Stroke(
-                    width = if (isAccentRing) 1.3.dp.toPx() else 1.dp.toPx(),
-                    pathEffect = if (index == 1 || index == 3) dashEffect else null
-                )
-            )
-        }
-
-        // Cardinal & diagonal tactical crosshairs
-        val axisColor = palette.primary.copy(alpha = 0.07f)
-        val diagColor = palette.primary.copy(alpha = 0.055f)
-        val axisStroke = 1.dp.toPx()
-
-        drawLine(axisColor, Offset(center.x, 0f), Offset(center.x, h), strokeWidth = axisStroke)
-        drawLine(axisColor, Offset(0f, center.y), Offset(w, center.y), strokeWidth = axisStroke)
-
-        val diagExtent = maxOf(w, h)
-        drawLine(
-            color = diagColor,
-            start = Offset(center.x - diagExtent, center.y - diagExtent),
-            end = Offset(center.x + diagExtent, center.y + diagExtent),
-            strokeWidth = axisStroke
-        )
-        drawLine(
-            color = diagColor,
-            start = Offset(center.x + diagExtent, center.y - diagExtent),
-            end = Offset(center.x - diagExtent, center.y + diagExtent),
-            strokeWidth = axisStroke
-        )
-
-        // Degree ticks around the accent radar ring
-        val tickRingR = minDim * 0.43f
-        val tickLen = 6.dp.toPx()
-        for (deg in 0 until 360 step 30) {
-            val rad = deg * PI / 180.0
-            val cosA = cos(rad).toFloat()
-            val sinA = sin(rad).toFloat()
-            drawLine(
-                color = palette.accent.copy(alpha = 0.22f),
-                start = Offset(center.x + cosA * (tickRingR - tickLen * 0.5f), center.y + sinA * (tickRingR - tickLen * 0.5f)),
-                end = Offset(center.x + cosA * (tickRingR + tickLen * 0.5f), center.y + sinA * (tickRingR + tickLen * 0.5f)),
-                strokeWidth = 1.2.dp.toPx()
-            )
-        }
-
-        // Lightweight animated 6s radar sweep beam + subtle trailing wedge
-        if (animationsEnabled) {
-            val sweepRadius = minDim * 0.62f
-            rotate(degrees = sweepAngle, pivot = center) {
-                drawCircle(
-                    brush = Brush.sweepGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.Transparent,
-                            0.85f to Color.Transparent,
-                            0.96f to palette.accent.copy(alpha = 0.06f),
-                            1.0f to palette.primary.copy(alpha = 0.14f)
-                        ),
-                        center = center
-                    ),
-                    radius = sweepRadius,
-                    center = center
-                )
-                drawLine(
-                    color = palette.accent.copy(alpha = 0.26f),
-                    start = center,
-                    end = Offset(center.x + sweepRadius, center.y),
-                    strokeWidth = 1.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        }
     }
 }
 
