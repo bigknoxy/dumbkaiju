@@ -158,13 +158,22 @@ fun HeroCommandConsole(
                     size = Size(step, size.height - step)
                 )
             }
+
+        KaijuThemeMode.BSOD_CRASH -> Modifier
+            .background(palette.background)
+            .border(1.dp, palette.border)
+
+        KaijuThemeMode.AMBER_RADAR,
+        KaijuThemeMode.PACIFIC_BACKLIGHT,
+        KaijuThemeMode.GLACIER_ICE,
+        KaijuThemeMode.EINK_PAPER -> Modifier
+            .background(palette.surface)
+            .border(1.dp, palette.border)
     }
 
     val contentPadding = when (themeMode) {
-        KaijuThemeMode.SHOWA_CRT,
-        KaijuThemeMode.HEISEI_SHIN -> PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-
         KaijuThemeMode.PIXEL_8BIT -> PaddingValues(horizontal = 8.dp, vertical = 5.dp)
+        else -> PaddingValues(horizontal = 10.dp, vertical = 6.dp)
     }
 
     Box(
@@ -173,13 +182,17 @@ fun HeroCommandConsole(
             .height(if (hasZoneC) 176.dp else 116.dp)
             .then(frameModifier)
     ) {
-        if (themeMode == KaijuThemeMode.SHOWA_CRT) {
-            HeroShowaBackdrop(
+        when (themeMode) {
+            KaijuThemeMode.SHOWA_CRT,
+            KaijuThemeMode.AMBER_RADAR -> HeroShowaBackdrop(
                 animationsEnabled = animationsEnabled,
                 modifier = Modifier.matchParentSize()
             )
-        } else if (themeMode == KaijuThemeMode.HEISEI_SHIN) {
-            HeroHeiseiBackdrop(modifier = Modifier.matchParentSize())
+
+            KaijuThemeMode.HEISEI_SHIN,
+            KaijuThemeMode.BSOD_CRASH -> HeroHeiseiBackdrop(modifier = Modifier.matchParentSize())
+
+            else -> Unit
         }
 
         Column(
@@ -606,6 +619,19 @@ private fun GuardianEmblemHousing(
                         style = Stroke(width = 1.dp.toPx())
                     )
                 }
+
+                else -> {
+                    drawCircle(
+                        color = palette.accent.copy(alpha = if (isRoaring) 0.70f else 0.30f),
+                        radius = size.minDimension * 0.46f,
+                        style = Stroke(width = 1.2.dp.toPx())
+                    )
+                    drawCircle(
+                        color = palette.primary.copy(alpha = 0.22f),
+                        radius = size.minDimension * 0.38f,
+                        style = Stroke(width = 1.dp.toPx())
+                    )
+                }
             }
         }
         KaijuCrestEmblem(
@@ -688,6 +714,15 @@ private fun HeroZoneDivider(
                     pathEffect = dash
                 )
             }
+        }
+
+        else -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(palette.accent.copy(alpha = 0.75f))
+            )
         }
     }
 }
@@ -784,9 +819,8 @@ private fun HeroNextEventPage(
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             fontWeight = FontWeight.Bold,
                             color = when (themeMode) {
-                                KaijuThemeMode.PIXEL_8BIT -> palette.onPrimary
                                 KaijuThemeMode.HEISEI_SHIN -> palette.primary
-                                KaijuThemeMode.SHOWA_CRT -> palette.onPrimary
+                                else -> palette.onPrimary
                             },
                             maxLines = 1
                         )

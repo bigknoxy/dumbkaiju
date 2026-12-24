@@ -24,6 +24,7 @@ import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedRepository
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
+import io.github.bigknoxy.dumbkaiju.data.KaijuBackdropStyle
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.PagerModeController
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
@@ -557,6 +558,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setLockScreenEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setLockScreenEnabled(enabled)
+        }
+    }
+
+    fun setLockBackdropStyle(style: KaijuBackdropStyle) {
+        viewModelScope.launch {
+            preferences.setLockBackdropStyle(style)
         }
     }
 

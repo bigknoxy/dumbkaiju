@@ -112,6 +112,51 @@ private fun paletteForTheme(theme: KaijuTheme): KaijuWearPalette {
             onSurface = Color(0xFFE0F8D0),
             muted = Color(0xFF9BBC0F)
         )
+
+        KaijuTheme.AMBER_RADAR -> KaijuWearPalette(
+            background = Color(0xFF161008),
+            surface = Color(0xFF21180C),
+            primary = Color(0xFFE0A44A),
+            alert = Color(0xFFF5C978),
+            onSurface = Color(0xFFF5E6C8),
+            muted = Color(0xFF8C6630)
+        )
+
+        KaijuTheme.PACIFIC_BACKLIGHT -> KaijuWearPalette(
+            background = Color(0xFF7AB8A8),
+            surface = Color(0xFF6CA999),
+            primary = Color(0xFF0E2826),
+            alert = Color(0xFF071A19),
+            onSurface = Color(0xFF0E2826),
+            muted = Color(0xFF2B5752)
+        )
+
+        KaijuTheme.GLACIER_ICE -> KaijuWearPalette(
+            background = Color(0xFF9FB5C9),
+            surface = Color(0xFF8FA6BC),
+            primary = Color(0xFF122030),
+            alert = Color(0xFF0A1420),
+            onSurface = Color(0xFF122030),
+            muted = Color(0xFF3D546B)
+        )
+
+        KaijuTheme.EINK_PAPER -> KaijuWearPalette(
+            background = Color(0xFFD8D6CE),
+            surface = Color(0xFFCBC9C0),
+            primary = Color(0xFF1A1A18),
+            alert = Color(0xFF000000),
+            onSurface = Color(0xFF1A1A18),
+            muted = Color(0xFF5C5B55)
+        )
+
+        KaijuTheme.BSOD_CRASH -> KaijuWearPalette(
+            background = Color(0xFF0B1FB8),
+            surface = Color(0xFF081794),
+            primary = Color(0xFFF2F5FF),
+            alert = Color(0xFF8CE8FF),
+            onSurface = Color(0xFFF2F5FF),
+            muted = Color(0xFF9BB0F5)
+        )
     }
 }
 

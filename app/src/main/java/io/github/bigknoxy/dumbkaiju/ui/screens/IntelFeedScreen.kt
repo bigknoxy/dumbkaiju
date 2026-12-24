@@ -54,6 +54,7 @@ import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuThemeMode
+import io.github.bigknoxy.dumbkaiju.ui.theme.paletteForMode
 import java.util.Locale
 import kotlin.math.abs
 
@@ -500,30 +501,33 @@ private fun RetroBannerImage(
                         .background(dividerColor)
                 )
             }
+
+            else -> {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(dividerColor)
+                )
+            }
         }
     }
 }
 
 private fun buildRetroFeedColorFilter(mode: KaijuThemeMode): ColorFilter {
-    return when (mode) {
-        KaijuThemeMode.SHOWA_CRT -> buildLuminanceTintColorFilter(
-            lowColor = Color(0xFF000000),
-            highColor = Color(0xFF33FF33),
-            contrast = 1.35f
-        )
-
-        KaijuThemeMode.HEISEI_SHIN -> buildLuminanceTintColorFilter(
-            lowColor = Color(0xFF0A0A0A),
-            highColor = Color(0xFFF2F2F2),
-            contrast = 1.40f
-        )
-
-        KaijuThemeMode.PIXEL_8BIT -> buildLuminanceTintColorFilter(
-            lowColor = Color(0xFF0F380F),
-            highColor = Color(0xFF9BBC0F),
-            contrast = 1.45f
-        )
+    val palette = paletteForMode(mode)
+    val contrast = when (mode) {
+        KaijuThemeMode.SHOWA_CRT -> 1.35f
+        KaijuThemeMode.HEISEI_SHIN -> 1.40f
+        KaijuThemeMode.PIXEL_8BIT -> 1.45f
+        else -> if (palette.isLight) 1.40f else 1.35f
     }
+    return buildLuminanceTintColorFilter(
+        lowColor = palette.background,
+        highColor = palette.primary,
+        contrast = contrast
+    )
 }
 
 private fun buildLuminanceTintColorFilter(

@@ -976,12 +976,20 @@ private fun ThemedChannelTileFrame(
                 .then(clickModifier)
                 .padding(horizontal = 3.dp, vertical = 4.dp)
         }
+
+        else -> {
+            val borderColor = if (isAccentHighlight) palette.accent else palette.border
+            modifier
+                .background(palette.surface)
+                .border(width = 1.dp, color = borderColor)
+                .then(clickModifier)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+        }
     }
 
     val labelColor = when (themeMode) {
         KaijuThemeMode.PIXEL_8BIT -> palette.primary
-        KaijuThemeMode.HEISEI_SHIN -> if (isAccentHighlight) palette.accent else palette.primary
-        KaijuThemeMode.SHOWA_CRT -> if (isAccentHighlight) palette.accent else palette.primary
+        else -> if (isAccentHighlight) palette.accent else palette.primary
     }
 
     Column(
@@ -1043,17 +1051,9 @@ private fun EssentialFolderTile(
         isAccentHighlight = true,
         onClick = onClick,
         modifier = modifier
-    ) { themeMode ->
-        val outlineColor = when (themeMode) {
-            KaijuThemeMode.PIXEL_8BIT -> palette.primary
-            KaijuThemeMode.HEISEI_SHIN -> palette.primary
-            KaijuThemeMode.SHOWA_CRT -> palette.primary
-        }
-        val accentColor = when (themeMode) {
-            KaijuThemeMode.PIXEL_8BIT -> palette.accent
-            KaijuThemeMode.HEISEI_SHIN -> palette.accent
-            KaijuThemeMode.SHOWA_CRT -> palette.accent
-        }
+    ) { _ ->
+        val outlineColor = palette.primary
+        val accentColor = palette.accent
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -1322,7 +1322,7 @@ private fun EssentialAppListRow(
 }
 
 private fun buildThemeIconColorFilter(palette: KaijuPalette): ColorFilter {
-    val lowLumColor = if (palette.isLightBackground) palette.background else palette.surface
+    val lowLumColor = if (palette.isLight) palette.background else palette.surface
     val highLumColor = palette.primary
     val lr = 0.2126f
     val lg = 0.7152f

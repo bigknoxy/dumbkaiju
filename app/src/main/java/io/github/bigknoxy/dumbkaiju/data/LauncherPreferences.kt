@@ -32,6 +32,20 @@ enum class SwipeRightFeedMode {
     GOOGLE_APP
 }
 
+enum class KaijuBackdropStyle {
+    RADAR,
+    HORIZON_GRID,
+    TOKYO_SKYLINE,
+    DITHER_MOON,
+    CRT_MONITOR,
+    WIREFRAME_GLOBE;
+
+    companion object {
+        fun fromName(raw: String?): KaijuBackdropStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: RADAR
+    }
+}
+
 data class AppFolder(
     val id: String,
     val name: String,
@@ -74,6 +88,7 @@ data class LauncherSettings(
     val latestAvailableVersion: String = "",
     val latestApkUrl: String = "",
     val lockScreenEnabled: Boolean = false,
+    val lockBackdropStyle: KaijuBackdropStyle = KaijuBackdropStyle.RADAR,
     val lockPluginGuardian: Boolean = true,
     val lockPluginWeather: Boolean = true,
     val lockPluginCalendar: Boolean = true,
@@ -145,6 +160,7 @@ class LauncherPreferences(private val context: Context) {
         val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
         val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
         val LOCK_SCREEN_ENABLED = booleanPreferencesKey("lock_screen_enabled")
+        val LOCK_BACKDROP_STYLE = stringPreferencesKey("lock_backdrop_style")
         val LOCK_PLUGIN_GUARDIAN = booleanPreferencesKey("lock_plugin_guardian")
         val LOCK_PLUGIN_WEATHER = booleanPreferencesKey("lock_plugin_weather")
         val LOCK_PLUGIN_CALENDAR = booleanPreferencesKey("lock_plugin_calendar")
@@ -160,9 +176,8 @@ class LauncherPreferences(private val context: Context) {
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
-        val rawTheme = prefs[Keys.THEME_MODE]
-        val themeMode = KaijuThemeMode.entries.firstOrNull { it.name == rawTheme }
-            ?: KaijuThemeMode.SHOWA_CRT
+        val themeMode = KaijuThemeMode.fromName(prefs[Keys.THEME_MODE])
+        val lockBackdropStyle = KaijuBackdropStyle.fromName(prefs[Keys.LOCK_BACKDROP_STYLE])
         val rawEmblem = prefs[Keys.KAIJU_EMBLEM]
         val kaijuEmblem = KaijuEmblem.entries.firstOrNull { it.name == rawEmblem }
             ?: KaijuEmblem.ALPHA_TITAN
@@ -206,6 +221,7 @@ class LauncherPreferences(private val context: Context) {
             latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
             latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: "",
             lockScreenEnabled = prefs[Keys.LOCK_SCREEN_ENABLED] ?: false,
+            lockBackdropStyle = lockBackdropStyle,
             lockPluginGuardian = prefs[Keys.LOCK_PLUGIN_GUARDIAN] ?: true,
             lockPluginWeather = prefs[Keys.LOCK_PLUGIN_WEATHER] ?: true,
             lockPluginCalendar = prefs[Keys.LOCK_PLUGIN_CALENDAR] ?: true,
@@ -508,6 +524,10 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setLockScreenEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.LOCK_SCREEN_ENABLED] = enabled }
+    }
+
+    suspend fun setLockBackdropStyle(style: KaijuBackdropStyle) {
+        context.dataStore.edit { it[Keys.LOCK_BACKDROP_STYLE] = style.name }
     }
 
     suspend fun setLockPluginGuardian(enabled: Boolean) {
