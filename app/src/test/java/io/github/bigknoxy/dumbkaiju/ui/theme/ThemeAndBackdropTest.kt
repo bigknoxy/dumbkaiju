@@ -10,7 +10,7 @@ import org.junit.Test
 class ThemeAndBackdropTest {
 
     @Test
-    fun themeModes_includeAllEightDesignerThemes() {
+    fun themeModes_includeAllNineDesignerThemes() {
         val expected = listOf(
             KaijuThemeMode.SHOWA_CRT,
             KaijuThemeMode.HEISEI_SHIN,
@@ -19,9 +19,10 @@ class ThemeAndBackdropTest {
             KaijuThemeMode.PACIFIC_BACKLIGHT,
             KaijuThemeMode.GLACIER_ICE,
             KaijuThemeMode.EINK_PAPER,
-            KaijuThemeMode.BSOD_CRASH
+            KaijuThemeMode.BSOD_CRASH,
+            KaijuThemeMode.PRISM_SHRIEK
         )
-        assertEquals(8, KaijuThemeMode.entries.size)
+        assertEquals(9, KaijuThemeMode.entries.size)
         assertEquals(expected, KaijuThemeMode.entries.toList())
     }
 
@@ -62,7 +63,7 @@ class ThemeAndBackdropTest {
             }
         }
         assertEquals(4, KaijuThemeMode.entries.count { paletteForMode(it).isLight })
-        assertEquals(4, KaijuThemeMode.entries.count { !paletteForMode(it).isLight })
+        assertEquals(5, KaijuThemeMode.entries.count { !paletteForMode(it).isLight })
     }
 
     @Test

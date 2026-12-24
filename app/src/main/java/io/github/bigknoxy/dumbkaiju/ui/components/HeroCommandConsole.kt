@@ -166,7 +166,8 @@ fun HeroCommandConsole(
         KaijuThemeMode.AMBER_RADAR,
         KaijuThemeMode.PACIFIC_BACKLIGHT,
         KaijuThemeMode.GLACIER_ICE,
-        KaijuThemeMode.EINK_PAPER -> Modifier
+        KaijuThemeMode.EINK_PAPER,
+        KaijuThemeMode.PRISM_SHRIEK -> Modifier
             .background(palette.surface)
             .border(1.dp, palette.border)
     }

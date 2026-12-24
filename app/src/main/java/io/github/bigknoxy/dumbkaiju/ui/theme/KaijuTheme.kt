@@ -30,7 +30,8 @@ enum class KaijuThemeMode {
     PACIFIC_BACKLIGHT,
     GLACIER_ICE,
     EINK_PAPER,
-    BSOD_CRASH;
+    BSOD_CRASH,
+    PRISM_SHRIEK;
 
     companion object {
         fun fromName(raw: String?): KaijuThemeMode =
@@ -201,6 +202,24 @@ val BsodCrashPalette = KaijuPalette(
     isLight = false
 )
 
+val PrismShriekPalette = KaijuPalette(
+    background = Color(0xFF0C154A),
+    surface = Color(0xFF142066),
+    surfaceElevated = Color(0xFF1B2A7D),
+    primary = Color(0xFF4CE4FF),
+    onPrimary = Color(0xFF0C154A),
+    accent = Color(0xFFFF4D8D),
+    muted = Color(0xFF8A9BE8),
+    border = Color(0xFF394FB8),
+    gridLine = Color(0x264CE4FF),
+    danger = Color(0xFFFF4D8D),
+    headerBadge = "[PRISM-SHRIEK]",
+    statusLabel = "PRISM SHRIEK // SPECTRUM LOCK",
+    displayName = "PRISM SHRIEK",
+    borderWidthDp = 1f,
+    isLight = false
+)
+
 fun paletteForMode(mode: KaijuThemeMode): KaijuPalette = when (mode) {
     KaijuThemeMode.SHOWA_CRT -> ShowaCrtPalette
     KaijuThemeMode.HEISEI_SHIN -> HeiseiShinPalette
@@ -210,6 +229,7 @@ fun paletteForMode(mode: KaijuThemeMode): KaijuPalette = when (mode) {
     KaijuThemeMode.GLACIER_ICE -> GlacierIcePalette
     KaijuThemeMode.EINK_PAPER -> EInkPaperPalette
     KaijuThemeMode.BSOD_CRASH -> BsodCrashPalette
+    KaijuThemeMode.PRISM_SHRIEK -> PrismShriekPalette
 }
 
 fun versionedHeaderBadge(mode: KaijuThemeMode, version: String): String = when (mode) {
@@ -221,6 +241,7 @@ fun versionedHeaderBadge(mode: KaijuThemeMode, version: String): String = when (
     KaijuThemeMode.GLACIER_ICE -> "[GLACIER ICE v$version]"
     KaijuThemeMode.EINK_PAPER -> "[E-INK PAPER v$version]"
     KaijuThemeMode.BSOD_CRASH -> "[BSOD CRASH v$version]"
+    KaijuThemeMode.PRISM_SHRIEK -> "[PRISM SHRIEK v$version]"
 }
 
 val LocalKaijuPalette = staticCompositionLocalOf { ShowaCrtPalette }
