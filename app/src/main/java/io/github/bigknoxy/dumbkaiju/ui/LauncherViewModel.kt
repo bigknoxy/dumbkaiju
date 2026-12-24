@@ -639,6 +639,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateCountdown(label: String, targetEpochDay: Long) {
+        viewModelScope.launch {
+            preferences.setCountdownLabel(label)
+            preferences.setCountdownTargetEpochDay(targetEpochDay)
+        }
+    }
+
     fun shiftCountdownTargetDays(deltaDays: Long) {
         viewModelScope.launch {
             preferences.shiftCountdownTargetDays(deltaDays)
@@ -703,7 +710,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         )
                     }
                     if (_uiState.value.settings.roarSoundEnabled) {
-                        KaijuRoarSynthesizer.playRoar()
+                        KaijuRoarSynthesizer.playRoar(_uiState.value.settings.kaijuEmblem)
                     }
                     break
                 } else {

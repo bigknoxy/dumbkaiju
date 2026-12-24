@@ -63,14 +63,19 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -99,6 +104,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
+
+private class PagerOverscrollSwipeTracker {
+    var accumulatedX: Float = 0f
+    var triggered: Boolean = false
+
+    fun reset() {
+        accumulatedX = 0f
+        triggered = false
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -243,7 +258,7 @@ fun HomeScreen(
             onRefreshCalendar = onRefreshCalendar,
             onRoar = {
                 if (uiState.settings.roarSoundEnabled) {
-                    KaijuRoarSynthesizer.playRoar()
+                    KaijuRoarSynthesizer.playRoar(uiState.settings.kaijuEmblem)
                 }
             }
         )
@@ -313,6 +328,54 @@ fun HomeScreen(
             if (uiState.settings.pluginChecklistEnabled) {
                 val pagerState = rememberPagerState(pageCount = { 2 })
                 val coroutineScope = rememberCoroutineScope()
+                val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+                val swipeTracker = remember { PagerOverscrollSwipeTracker() }
+                val pagerNestedScrollConnection = remember(pagerState, swipeThresholdPx, swipeTracker) {
+                    object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset {
+                            if (source != NestedScrollSource.UserInput) {
+                                return Offset.Zero
+                            }
+                            if (pagerState.currentPage != 0) {
+                                swipeTracker.reset()
+                                return Offset.Zero
+                            }
+                            if (available.x > 0f) {
+                                if (!swipeTracker.triggered) {
+                                    swipeTracker.accumulatedX += available.x
+                                    if (swipeTracker.accumulatedX >= swipeThresholdPx) {
+                                        swipeTracker.triggered = true
+                                        swipeTracker.accumulatedX = 0f
+                                        if (currentSwipeRightEnabled) {
+                                            when (currentSwipeRightMode) {
+                                                SwipeRightFeedMode.KAIJU_INTEL ->
+                                                    currentOnOpenIntelFeed()
+
+                                                SwipeRightFeedMode.GOOGLE_APP ->
+                                                    currentOnOpenGoogleFeed()
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (consumed.x < 0f || available.x < 0f) {
+                                swipeTracker.reset()
+                            }
+                            return Offset.Zero
+                        }
+
+                        override suspend fun onPostFling(
+                            consumed: Velocity,
+                            available: Velocity
+                        ): Velocity {
+                            swipeTracker.reset()
+                            return Velocity.Zero
+                        }
+                    }
+                }
 
                 Box(
                     modifier = Modifier
@@ -346,7 +409,9 @@ fun HomeScreen(
                 ) {
                     HorizontalPager(
                         state = pagerState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(pagerNestedScrollConnection),
                         userScrollEnabled = true
                     ) { page ->
                         when (page) {

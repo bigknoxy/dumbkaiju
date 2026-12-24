@@ -363,7 +363,7 @@ private fun KaijuLockScreen(
                             onEmblemClick = {
                                 roarCount++
                                 if (settings.roarSoundEnabled) {
-                                    KaijuRoarSynthesizer.playRoar()
+                                    KaijuRoarSynthesizer.playRoar(settings.kaijuEmblem)
                                 }
                             }
                         )

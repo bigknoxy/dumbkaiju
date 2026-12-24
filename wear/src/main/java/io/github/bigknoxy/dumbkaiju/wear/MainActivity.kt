@@ -157,6 +157,15 @@ private fun paletteForTheme(theme: KaijuTheme): KaijuWearPalette {
             onSurface = Color(0xFFF2F5FF),
             muted = Color(0xFF9BB0F5)
         )
+
+        KaijuTheme.PRISM_SHRIEK -> KaijuWearPalette(
+            background = Color(0xFF0C154A),
+            surface = Color(0xFF142066),
+            primary = Color(0xFF4CE4FF),
+            alert = Color(0xFFFF4D8D),
+            onSurface = Color(0xFFEAF0FF),
+            muted = Color(0xFF8A9BE8)
+        )
     }
 }
 

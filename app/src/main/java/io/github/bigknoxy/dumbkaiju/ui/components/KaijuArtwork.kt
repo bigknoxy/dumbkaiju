@@ -19,10 +19,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -44,7 +46,8 @@ enum class KaijuEmblem(
     TRI_HYDRA("TITAN-05", "GOLDEN HYDRA"),
     MAGMA_RAPTOR("TITAN-06", "VOLCANIC WING"),
     APEX_PRIMATE("TITAN-07", "SKULL TITAN"),
-    CRYSTAL_TITAN("TITAN-08", "ASTRO CRYSTAL")
+    CRYSTAL_TITAN("TITAN-08", "ASTRO CRYSTAL"),
+    PRISM_CHICKEN("TITAN-09", "PRISM SHRIEK")
 }
 
 /**
@@ -301,6 +304,7 @@ private fun DrawScope.drawTacticalGuardian(
         KaijuEmblem.MAGMA_RAPTOR -> drawMagmaRaptor(w, h, primary, accent, bg, rimHighlight, coreGlow)
         KaijuEmblem.APEX_PRIMATE -> drawApexPrimate(w, h, primary, accent, bg, rimHighlight, coreGlow)
         KaijuEmblem.CRYSTAL_TITAN -> drawCrystalTitan(w, h, primary, accent, bg, rimHighlight, coreGlow)
+        KaijuEmblem.PRISM_CHICKEN -> drawPrismChicken(w, h, primary, accent, bg, rimHighlight, coreGlow)
     }
 }
 
@@ -1173,6 +1177,269 @@ private fun DrawScope.drawCrystalTitan(
     drawPath(path = coreInner, color = coreGlow)
 }
 
+
+private fun DrawScope.drawPrismChicken(
+    w: Float,
+    h: Float,
+    primary: Color,
+    accent: Color,
+    bg: Color,
+    rimHighlight: Color,
+    coreGlow: Color
+) {
+    // Light themes keep the iconic silhouette using palette ink while still
+    // carrying a softened rainbow; dark themes explode into full neon bands.
+    val isLight = bg.luminance() > 0.45f
+    val ink = if (isLight) primary else Color(0xFF0A0A18)
+    val outline = w * 0.020f
+
+    fun adapt(color: Color): Color =
+        if (isLight) lerp(color, primary, 0.30f) else color
+
+    val sun = adapt(Color(0xFFFFE14D))
+    val cyan = adapt(Color(0xFF38D9FF))
+    val crimson = adapt(Color(0xFFE8232E))
+    val pink = adapt(Color(0xFFFF52A8))
+    val purple = adapt(Color(0xFF9C7AFF))
+    val gold = adapt(Color(0xFFFFD447))
+    val goldDark = adapt(Color(0xFFB8860B))
+    val eyeWhite = if (isLight) Color(0xFFFFFDF2) else Color(0xFFFFFFFF)
+    val pupil = if (isLight) Color(0xFF0E1410) else Color(0xFF101018)
+    val mouthDark = if (isLight) lerp(crimson, primary, 0.55f) else Color(0xFF4A0A14)
+    val tongue = if (isLight) lerp(pink, accent, 0.35f) else pink
+
+    val cx = w * 0.5f
+
+    // Cyan legs ending in splayed red three-toed chicken feet.
+    val legTop = h * 0.800f
+    val legBottom = h * 0.915f
+    val legStroke = w * 0.034f
+    val footStroke = w * 0.026f
+    for (dir in listOf(-1f, 1f)) {
+        val legX = cx + dir * w * 0.090f
+        drawLine(
+            color = ink,
+            start = Offset(legX, legTop),
+            end = Offset(legX, legBottom),
+            strokeWidth = legStroke + outline,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = cyan,
+            start = Offset(legX, legTop),
+            end = Offset(legX, legBottom),
+            strokeWidth = legStroke,
+            cap = StrokeCap.Round
+        )
+        val toes = listOf(
+            Offset(legX - w * 0.060f, legBottom + h * 0.045f),
+            Offset(legX, legBottom + h * 0.060f),
+            Offset(legX + w * 0.060f, legBottom + h * 0.045f)
+        )
+        for (toe in toes) {
+            drawLine(
+                color = ink,
+                start = Offset(legX, legBottom),
+                end = toe,
+                strokeWidth = footStroke + outline,
+                cap = StrokeCap.Round
+            )
+        }
+        for (toe in toes) {
+            drawLine(
+                color = crimson,
+                start = Offset(legX, legBottom),
+                end = toe,
+                strokeWidth = footStroke,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+
+    // Tall skinny rainbow-banded neck.
+    val neckPath = Path().apply {
+        moveTo(cx - w * 0.070f, h * 0.330f)
+        lineTo(cx + w * 0.070f, h * 0.330f)
+        lineTo(cx + w * 0.090f, h * 0.560f)
+        lineTo(cx - w * 0.090f, h * 0.560f)
+        close()
+    }
+    clipPath(neckPath) {
+        drawRect(color = sun, topLeft = Offset(0f, h * 0.320f), size = Size(w, h * 0.070f))
+        drawRect(color = cyan, topLeft = Offset(0f, h * 0.390f), size = Size(w, h * 0.060f))
+        drawRect(color = crimson, topLeft = Offset(0f, h * 0.450f), size = Size(w, h * 0.060f))
+        drawRect(color = pink, topLeft = Offset(0f, h * 0.510f), size = Size(w, h * 0.060f))
+    }
+    drawPath(
+        path = neckPath,
+        color = ink,
+        style = Stroke(width = outline, join = StrokeJoin.Round)
+    )
+
+    // Plump lower body banded from sun yellow down to lavender purple.
+    val bodyPath = Path().apply {
+        moveTo(cx, h * 0.500f)
+        cubicTo(cx + w * 0.130f, h * 0.500f, cx + w * 0.280f, h * 0.590f, cx + w * 0.280f, h * 0.685f)
+        cubicTo(cx + w * 0.280f, h * 0.790f, cx + w * 0.160f, h * 0.860f, cx, h * 0.860f)
+        cubicTo(cx - w * 0.160f, h * 0.860f, cx - w * 0.280f, h * 0.790f, cx - w * 0.280f, h * 0.685f)
+        cubicTo(cx - w * 0.280f, h * 0.590f, cx - w * 0.130f, h * 0.500f, cx, h * 0.500f)
+        close()
+    }
+    clipPath(bodyPath) {
+        drawRect(color = sun, topLeft = Offset(0f, h * 0.490f), size = Size(w, h * 0.085f))
+        drawRect(color = cyan, topLeft = Offset(0f, h * 0.575f), size = Size(w, h * 0.075f))
+        drawRect(color = crimson, topLeft = Offset(0f, h * 0.650f), size = Size(w, h * 0.075f))
+        drawRect(color = pink, topLeft = Offset(0f, h * 0.725f), size = Size(w, h * 0.075f))
+        drawRect(color = purple, topLeft = Offset(0f, h * 0.800f), size = Size(w, h * 0.090f))
+    }
+    drawPath(
+        path = bodyPath,
+        color = ink,
+        style = Stroke(width = outline, join = StrokeJoin.Round)
+    )
+
+    // Rubber-chicken head in sun yellow.
+    val headTopLeft = Offset(cx - w * 0.140f, h * 0.160f)
+    val headSize = Size(w * 0.280f, h * 0.200f)
+    drawOval(color = sun, topLeft = headTopLeft, size = headSize)
+    drawOval(
+        color = ink,
+        topLeft = headTopLeft,
+        size = headSize,
+        style = Stroke(width = outline)
+    )
+
+    // Red rooster comb on top.
+    val combLobes = listOf(
+        Triple(cx - w * 0.060f, h * 0.165f, w * 0.055f),
+        Triple(cx, h * 0.125f, w * 0.070f),
+        Triple(cx + w * 0.060f, h * 0.165f, w * 0.055f)
+    )
+    for ((lx, ly, radius) in combLobes) {
+        drawCircle(
+            color = ink,
+            radius = radius + outline * 0.70f,
+            center = Offset(lx, ly)
+        )
+    }
+    for ((lx, ly, radius) in combLobes) {
+        drawCircle(
+            color = crimson,
+            radius = radius,
+            center = Offset(lx, ly)
+        )
+    }
+
+    // Two goofy wide white bug-eyes with black pupils.
+    val eyeRadius = w * 0.052f
+    val leftEye = Offset(cx - w * 0.065f, h * 0.258f)
+    val rightEye = Offset(cx + w * 0.065f, h * 0.258f)
+    for (eye in listOf(leftEye, rightEye)) {
+        drawCircle(color = ink, radius = eyeRadius + outline * 0.55f, center = eye)
+        drawCircle(color = eyeWhite, radius = eyeRadius, center = eye)
+    }
+    drawCircle(
+        color = pupil,
+        radius = w * 0.022f,
+        center = leftEye + Offset(w * 0.012f, h * 0.006f)
+    )
+    drawCircle(
+        color = pupil,
+        radius = w * 0.022f,
+        center = rightEye + Offset(-w * 0.012f, h * 0.006f)
+    )
+    drawCircle(
+        color = rimHighlight.copy(alpha = 0.90f),
+        radius = w * 0.008f,
+        center = leftEye + Offset(-w * 0.016f, -h * 0.010f)
+    )
+    drawCircle(
+        color = rimHighlight.copy(alpha = 0.90f),
+        radius = w * 0.008f,
+        center = rightEye + Offset(-w * 0.016f, -h * 0.010f)
+    )
+
+    // Wide-open screaming oval red beak / mouth.
+    val beakTopLeft = Offset(cx - w * 0.090f, h * 0.292f)
+    val beakSize = Size(w * 0.180f, h * 0.112f)
+    drawOval(color = ink, topLeft = beakTopLeft, size = beakSize)
+    val beakInset = outline * 0.75f
+    drawOval(
+        color = crimson,
+        topLeft = Offset(beakTopLeft.x + beakInset, beakTopLeft.y + beakInset),
+        size = Size(beakSize.width - beakInset * 2f, beakSize.height - beakInset * 2f)
+    )
+    drawOval(
+        color = mouthDark,
+        topLeft = Offset(cx - w * 0.052f, h * 0.316f),
+        size = Size(w * 0.104f, h * 0.072f)
+    )
+    drawOval(
+        color = tongue,
+        topLeft = Offset(cx - w * 0.026f, h * 0.362f),
+        size = Size(w * 0.052f, h * 0.024f)
+    )
+
+    // Red hanging wattles flanking the beak.
+    val wattleSize = Size(w * 0.052f, h * 0.078f)
+    val wattleInset = outline * 0.75f
+    val wattleTopLefts = listOf(
+        Offset(cx - w * 0.105f, h * 0.375f),
+        Offset(cx + w * 0.053f, h * 0.375f)
+    )
+    for (tl in wattleTopLefts) {
+        drawOval(color = ink, topLeft = tl, size = wattleSize)
+        drawOval(
+            color = crimson,
+            topLeft = Offset(tl.x + wattleInset, tl.y + wattleInset),
+            size = Size(wattleSize.width - wattleInset * 2f, wattleSize.height - wattleInset * 2f)
+        )
+    }
+
+    // Little gold medallion tag hanging on the chest.
+    val medalCenter = Offset(cx, h * 0.670f)
+    val medalRadius = w * 0.050f
+    val chainTopLeft = Offset(cx - w * 0.050f, h * 0.555f)
+    val chainTopRight = Offset(cx + w * 0.050f, h * 0.555f)
+    val chainAnchor = Offset(medalCenter.x, medalCenter.y - medalRadius)
+    for (chainStart in listOf(chainTopLeft, chainTopRight)) {
+        drawLine(
+            color = ink,
+            start = chainStart,
+            end = chainAnchor,
+            strokeWidth = w * 0.016f + outline * 0.5f,
+            cap = StrokeCap.Round
+        )
+    }
+    for (chainStart in listOf(chainTopLeft, chainTopRight)) {
+        drawLine(
+            color = gold,
+            start = chainStart,
+            end = chainAnchor,
+            strokeWidth = w * 0.016f,
+            cap = StrokeCap.Round
+        )
+    }
+    drawCircle(
+        color = ink,
+        radius = medalRadius + outline * 0.55f,
+        center = medalCenter
+    )
+    drawCircle(color = gold, radius = medalRadius, center = medalCenter)
+    drawCircle(
+        color = goldDark,
+        radius = medalRadius * 0.78f,
+        center = medalCenter,
+        style = Stroke(width = w * 0.010f)
+    )
+    drawCircle(color = coreGlow, radius = medalRadius * 0.30f, center = medalCenter)
+    drawCircle(
+        color = rimHighlight.copy(alpha = 0.90f),
+        radius = medalRadius * 0.14f,
+        center = medalCenter + Offset(-medalRadius * 0.35f, -medalRadius * 0.35f)
+    )
+}
+
 private fun DrawScope.drawPixelGuardian(
     emblem: KaijuEmblem,
     w: Float,
@@ -1375,5 +1642,17 @@ private fun pixelSpriteFor(emblem: KaijuEmblem): Array<String> = when (emblem) {
         "..######..",
         "..##..##..",
         ".###..###."
+    )
+    KaijuEmblem.PRISM_CHICKEN -> arrayOf(
+        "..*.*.*...",
+        ".*******..",
+        "..######..",
+        ".#_*##*_#.",
+        "..#____#..",
+        "....##....",
+        "..######..",
+        ".########.",
+        ".########.",
+        ".*.*..*.*."
     )
 }

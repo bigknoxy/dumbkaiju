@@ -81,6 +81,11 @@ enum class KaijuTheme(
         key = "BSOD_CRASH",
         displayName = "BSOD Crash",
         shortLabel = "BSOD"
+    ),
+    PRISM_SHRIEK(
+        key = "PRISM_SHRIEK",
+        displayName = "Prism Shriek",
+        shortLabel = "PRSM"
     );
 
     companion object {
