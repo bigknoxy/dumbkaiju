@@ -538,7 +538,7 @@ fun SettingsScreen(
                                 label = "[TEST ROAR]",
                                 onClick = {
                                     previewRoarCount++
-                                    KaijuRoarSynthesizer.playRoar()
+                                    KaijuRoarSynthesizer.playRoar(settings.kaijuEmblem)
                                 },
                                 accent = true,
                                 modifier = Modifier.fillMaxWidth()

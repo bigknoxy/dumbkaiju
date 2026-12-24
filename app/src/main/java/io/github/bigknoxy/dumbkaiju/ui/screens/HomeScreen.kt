@@ -258,7 +258,7 @@ fun HomeScreen(
             onRefreshCalendar = onRefreshCalendar,
             onRoar = {
                 if (uiState.settings.roarSoundEnabled) {
-                    KaijuRoarSynthesizer.playRoar()
+                    KaijuRoarSynthesizer.playRoar(uiState.settings.kaijuEmblem)
                 }
             }
         )

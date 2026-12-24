@@ -710,7 +710,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                         )
                     }
                     if (_uiState.value.settings.roarSoundEnabled) {
-                        KaijuRoarSynthesizer.playRoar()
+                        KaijuRoarSynthesizer.playRoar(_uiState.value.settings.kaijuEmblem)
                     }
                     break
                 } else {
