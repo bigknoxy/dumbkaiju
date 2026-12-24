@@ -1,5 +1,6 @@
 package io.github.bigknoxy.dumbkaiju.ui.screens
 
+import android.app.DatePickerDialog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +38,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bigknoxy.dumbkaiju.data.ChecklistItem
+import io.github.bigknoxy.dumbkaiju.data.CountdownMath
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
@@ -71,6 +74,7 @@ fun PluginsHubScreen(
     onToggleChecklistItem: (String) -> Unit,
     onDeleteChecklistItem: (String) -> Unit,
     onSaveCountdownLabel: (String) -> Unit,
+    onUpdateCountdown: (String, Long) -> Unit,
     onShiftCountdownDays: (Long) -> Unit,
     onResetCountdownToday: () -> Unit,
     onSelectTimerPreset: (Int) -> Unit,
@@ -199,6 +203,7 @@ fun PluginsHubScreen(
                     label = settings.countdownLabel,
                     targetEpochDay = settings.countdownTargetEpochDay,
                     onSaveLabel = onSaveCountdownLabel,
+                    onUpdateCountdown = onUpdateCountdown,
                     onShiftDays = onShiftCountdownDays,
                     onResetToday = onResetCountdownToday
                 )
@@ -379,13 +384,15 @@ private fun TMinusCountdownPlugin(
     label: String,
     targetEpochDay: Long,
     onSaveLabel: (String) -> Unit,
+    onUpdateCountdown: (String, Long) -> Unit,
     onShiftDays: (Long) -> Unit,
     onResetToday: () -> Unit
 ) {
     val palette = LocalKaijuPalette.current
+    val context = LocalContext.current
     var labelDraft by remember(label) { mutableStateOf(label) }
     val todayEpochDay = remember { LocalDate.now().toEpochDay() }
-    val deltaDays = targetEpochDay - todayEpochDay
+    val deltaDays = CountdownMath.daysRemaining(targetEpochDay, todayEpochDay)
     val absDaysText = abs(deltaDays).toString().padStart(2, '0')
     val headline = when {
         deltaDays > 0 -> "T-MINUS $absDaysText DAYS"
@@ -393,7 +400,7 @@ private fun TMinusCountdownPlugin(
         else -> "T-PLUS $absDaysText DAYS"
     }
     val targetDateText = remember(targetEpochDay) {
-        LocalDate.ofEpochDay(targetEpochDay).toString()
+        CountdownMath.formatTargetDate(targetEpochDay)
     }
 
     KaijuPanel(
@@ -426,9 +433,10 @@ private fun TMinusCountdownPlugin(
                         color = palette.primary
                     )
                     Text(
-                        text = "TARGET DATE: $targetDateText",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
+                        text = "TARGET: $targetDateText",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.primary
                     )
                 }
             }
@@ -467,11 +475,36 @@ private fun TMinusCountdownPlugin(
                 )
             }
 
-            KaijuButton(
-                label = "[SET TO TODAY]",
-                onClick = onResetToday,
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                KaijuButton(
+                    label = "[PICK DATE]",
+                    onClick = {
+                        val initialDate = LocalDate.ofEpochDay(targetEpochDay)
+                        DatePickerDialog(
+                            context,
+                            { _, year, month, dayOfMonth ->
+                                onUpdateCountdown(
+                                    label,
+                                    CountdownMath.epochDayFromDate(year, month, dayOfMonth)
+                                )
+                            },
+                            initialDate.year,
+                            initialDate.monthValue - 1,
+                            initialDate.dayOfMonth
+                        ).show()
+                    },
+                    accent = true,
+                    modifier = Modifier.weight(1f)
+                )
+                KaijuButton(
+                    label = "[SET TO TODAY]",
+                    onClick = onResetToday,
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             Text(
                 text = "MISSION LABEL",

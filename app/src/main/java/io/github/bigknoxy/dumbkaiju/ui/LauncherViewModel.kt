@@ -639,6 +639,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateCountdown(label: String, targetEpochDay: Long) {
+        viewModelScope.launch {
+            preferences.setCountdownLabel(label)
+            preferences.setCountdownTargetEpochDay(targetEpochDay)
+        }
+    }
+
     fun shiftCountdownTargetDays(deltaDays: Long) {
         viewModelScope.launch {
             preferences.shiftCountdownTargetDays(deltaDays)

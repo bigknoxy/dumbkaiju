@@ -499,11 +499,15 @@ private fun HeroDateReadout(modifier: Modifier = Modifier) {
     Text(
         text = dateText,
         style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 11.sp,
-            lineHeight = 13.sp
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            letterSpacing = 0.4.sp,
+            fontWeight = FontWeight.SemiBold
         ),
-        color = palette.muted,
+        color = palette.primary,
         maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
 }
@@ -517,17 +521,15 @@ private fun HeroWeatherPill(
 ) {
     val palette = LocalKaijuPalette.current
     val readyData = (weatherState as? WeatherUiState.Ready)?.data
-    val pillText = when (weatherState) {
+    val conditionText = when (weatherState) {
         WeatherUiState.Loading -> "WX SYNC..."
         is WeatherUiState.Error -> "WX OFFLINE"
         is WeatherUiState.Ready -> buildString {
-            append(weatherState.data.currentTempF)
-            append("\u00B0F ")
             append(weatherState.data.currentCondition)
             if (weatherState.data.usingDefaultLocation) {
                 append(" [SET LOC]")
             }
-        }
+        }.uppercase(Locale.US)
     }
     val onClick = {
         if (readyData != null && readyData.usingDefaultLocation) {
@@ -544,17 +546,41 @@ private fun HeroWeatherPill(
     ) {
         Text(
             text = "\u00B7",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = palette.muted,
-            maxLines = 1
-        )
-        Text(
-            text = pillText.uppercase(Locale.US),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 10.sp,
-                lineHeight = 13.sp
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold
             ),
-            color = if (weatherState is WeatherUiState.Error) palette.muted else palette.accent,
+            color = palette.accent,
+            maxLines = 1,
+            softWrap = false
+        )
+        if (weatherState is WeatherUiState.Ready) {
+            Text(
+                text = "${weatherState.data.currentTempF}\u00B0F",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = palette.accent,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+        }
+        Text(
+            text = conditionText,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = if (weatherState is WeatherUiState.Loading) {
+                palette.accent
+            } else {
+                palette.primary
+            },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp)

@@ -333,6 +333,7 @@ private fun DumbKaijuApp(
                         onToggleChecklistItem = viewModel::toggleChecklistItem,
                         onDeleteChecklistItem = viewModel::deleteChecklistItem,
                         onSaveCountdownLabel = viewModel::setCountdownLabel,
+                        onUpdateCountdown = viewModel::updateCountdown,
                         onShiftCountdownDays = viewModel::shiftCountdownTargetDays,
                         onResetCountdownToday = viewModel::resetCountdownToday,
                         onSelectTimerPreset = viewModel::selectTimerPreset,
