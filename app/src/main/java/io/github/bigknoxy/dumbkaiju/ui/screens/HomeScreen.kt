@@ -5,8 +5,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.AlarmClock
 import android.provider.CalendarContract
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -248,6 +250,7 @@ fun HomeScreen(
             },
             onRefreshWeather = onRefreshWeather,
             onRefreshCalendar = onRefreshCalendar,
+            onOpenNetworkSettings = { openNetworkSettings(context) },
             onRoar = {
                 if (uiState.settings.roarSoundEnabled) {
                     KaijuRoarSynthesizer.playRoar(uiState.settings.kaijuEmblem)
@@ -1391,6 +1394,18 @@ private fun openWeatherApp(context: Context) {
         Uri.parse("https://www.google.com/search?q=weather")
     )
     tryStartActivity(context, webFallbackIntent)
+}
+
+private fun openNetworkSettings(context: Context) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (tryStartActivity(context, Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY))) {
+            return
+        }
+    }
+    if (tryStartActivity(context, Intent(Settings.ACTION_WIFI_SETTINGS))) {
+        return
+    }
+    tryStartActivity(context, Intent(Settings.ACTION_WIRELESS_SETTINGS))
 }
 
 private fun openCalendarApp(context: Context) {

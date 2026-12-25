@@ -44,6 +44,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -58,6 +60,7 @@ import io.github.bigknoxy.dumbkaiju.data.ClockFormatter
 import io.github.bigknoxy.dumbkaiju.data.DailyUsageReport
 import io.github.bigknoxy.dumbkaiju.data.DeviceStatus
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
+import io.github.bigknoxy.dumbkaiju.data.NetworkType
 import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuPalette
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
@@ -92,6 +95,7 @@ fun HeroCommandConsole(
     onRefreshWeather: () -> Unit,
     onRefreshCalendar: () -> Unit,
     onRoar: () -> Unit,
+    onOpenNetworkSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -230,18 +234,11 @@ fun HeroCommandConsole(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "NET ${deviceStatus.networkLabel}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 10.sp,
-                            lineHeight = 13.sp
-                        ),
-                        color = if (deviceStatus.networkLabel == "OFFLINE") {
-                            palette.muted
-                        } else {
-                            palette.primary
-                        },
-                        maxLines = 1
+                    NetworkSignalIndicator(
+                        networkType = deviceStatus.networkType,
+                        signalLevel = deviceStatus.signalLevel,
+                        palette = palette,
+                        onClick = onOpenNetworkSettings
                     )
                     Text(
                         text = "BAT ${deviceStatus.batteryPercent.coerceIn(0, 100)}%",
@@ -425,6 +422,96 @@ fun HeroCommandConsole(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NetworkSignalIndicator(
+    networkType: NetworkType,
+    signalLevel: Int,
+    palette: KaijuPalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val level = signalLevel.coerceIn(0, 4)
+    val inactiveColor = palette.muted.copy(alpha = 0.3f)
+
+    Box(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(width = 16.dp, height = 14.dp)) {
+            val strokeWidth = 1.4.dp.toPx()
+            when (networkType) {
+                NetworkType.WIFI -> {
+                    val activeColor = if (level == 4) palette.accent else palette.primary
+                    val cx = size.width / 2f
+                    val cy = size.height - 1.5.dp.toPx()
+                    drawCircle(
+                        color = if (level >= 1) activeColor else inactiveColor,
+                        radius = 1.dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
+                    val radii = listOf(3.dp.toPx(), 5.5.dp.toPx(), 8.dp.toPx())
+                    radii.forEachIndexed { index, radius ->
+                        val arcLevel = index + 2
+                        drawArc(
+                            color = if (level >= arcLevel) activeColor else inactiveColor,
+                            startAngle = 225f,
+                            sweepAngle = 90f,
+                            useCenter = false,
+                            topLeft = Offset(cx - radius, cy - radius),
+                            size = Size(radius * 2f, radius * 2f),
+                            style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                        )
+                    }
+                }
+
+                NetworkType.CELLULAR -> {
+                    drawCellBars(
+                        level = level,
+                        activeColor = palette.primary,
+                        inactiveColor = inactiveColor
+                    )
+                }
+
+                NetworkType.NONE -> {
+                    drawCellBars(
+                        level = 0,
+                        activeColor = palette.muted,
+                        inactiveColor = inactiveColor
+                    )
+                    drawLine(
+                        color = palette.accent,
+                        start = Offset(size.width * 0.12f, size.height * 0.1f),
+                        end = Offset(size.width * 0.88f, size.height * 0.9f),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawCellBars(
+    level: Int,
+    activeColor: Color,
+    inactiveColor: Color
+) {
+    val gap = 2.dp.toPx()
+    val barWidth = (size.width - gap * 3f) / 4f
+    val minBarHeight = 3.5.dp.toPx()
+    val heightStep = (size.height - minBarHeight) / 3f
+    repeat(4) { index ->
+        val barHeight = minBarHeight + heightStep * index
+        drawRect(
+            color = if (index < level) activeColor else inactiveColor,
+            topLeft = Offset(index * (barWidth + gap), size.height - barHeight),
+            size = Size(barWidth, barHeight)
+        )
     }
 }
 

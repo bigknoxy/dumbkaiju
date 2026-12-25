@@ -7,7 +7,10 @@ import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import android.os.Build
+import android.telephony.TelephonyManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,10 +23,26 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
+enum class NetworkType { WIFI, CELLULAR, NONE }
+
 data class DeviceStatus(
     val batteryPercent: Int = 100,
-    val networkLabel: String = "OFFLINE"
+    val networkLabel: String = "OFFLINE",
+    val networkType: NetworkType = NetworkType.NONE,
+    val signalLevel: Int = 0
 )
+
+private data class NetworkSnapshot(
+    val networkType: NetworkType,
+    val signalLevel: Int
+) {
+    val label: String
+        get() = when (networkType) {
+            NetworkType.WIFI -> "WIFI"
+            NetworkType.CELLULAR -> "CELL"
+            NetworkType.NONE -> "OFFLINE"
+        }
+}
 
 fun readBatteryPercent(context: Context): Int {
     val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
@@ -31,17 +50,76 @@ fun readBatteryPercent(context: Context): Int {
     return if (pct in 0..100) pct else 100
 }
 
-fun readNetworkLabel(context: Context): String = runCatching {
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        ?: return@runCatching "OFFLINE"
-    val activeNetwork = cm.activeNetwork ?: return@runCatching "OFFLINE"
-    val capabilities = cm.getNetworkCapabilities(activeNetwork) ?: return@runCatching "OFFLINE"
-    when {
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
-        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELL"
-        else -> "OFFLINE"
+private fun readWifiManagerRssi(context: Context): Int {
+    return runCatching {
+        val wifiManager =
+            context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                ?: return@runCatching SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED
+        @Suppress("DEPRECATION")
+        val info = wifiManager.connectionInfo
+        info?.rssi ?: SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED
+    }.getOrDefault(SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED)
+}
+
+private fun readWifiSignalLevel(
+    context: Context,
+    capabilities: NetworkCapabilities
+): Int {
+    val rssi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        capabilities.signalStrength
+    } else {
+        readWifiManagerRssi(context)
     }
-}.getOrDefault("OFFLINE")
+    return SignalStrengthMapper.wifiRssiToLevel(rssi)
+}
+
+private fun readCellularSignalLevel(context: Context): Int {
+    return try {
+        val telephonyManager =
+            context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+        val level = telephonyManager?.signalStrength?.level ?: return 2
+        SignalStrengthMapper.normalizeCellLevel(level)
+    } catch (_: SecurityException) {
+        2
+    } catch (_: Exception) {
+        2
+    }
+}
+
+private fun readNetworkSnapshot(
+    context: Context,
+    providedCapabilities: NetworkCapabilities? = null
+): NetworkSnapshot {
+    return runCatching {
+        val capabilities = providedCapabilities ?: run {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return@runCatching NetworkSnapshot(NetworkType.NONE, 0)
+            val activeNetwork = cm.activeNetwork
+                ?: return@runCatching NetworkSnapshot(NetworkType.NONE, 0)
+            cm.getNetworkCapabilities(activeNetwork)
+                ?: return@runCatching NetworkSnapshot(NetworkType.NONE, 0)
+        }
+        when {
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> {
+                NetworkSnapshot(
+                    networkType = NetworkType.WIFI,
+                    signalLevel = readWifiSignalLevel(context, capabilities)
+                )
+            }
+
+            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> {
+                NetworkSnapshot(
+                    networkType = NetworkType.CELLULAR,
+                    signalLevel = readCellularSignalLevel(context)
+                )
+            }
+
+            else -> NetworkSnapshot(NetworkType.NONE, 0)
+        }
+    }.getOrDefault(NetworkSnapshot(NetworkType.NONE, 0))
+}
+
+fun readNetworkLabel(context: Context): String = readNetworkSnapshot(context).label
 
 /**
  * Shared, thread-safe battery + connectivity monitor.
@@ -92,25 +170,25 @@ class DeviceStatusMonitor private constructor(context: Context) {
         }
     }
 
-    private val networkLabelFlow: Flow<String> = callbackFlow {
-        trySend(readNetworkLabel(appContext))
+    private val networkSnapshotFlow: Flow<NetworkSnapshot> = callbackFlow {
+        trySend(readNetworkSnapshot(appContext))
 
         val connectivityManager =
             appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                trySend(readNetworkLabel(appContext))
+                trySend(readNetworkSnapshot(appContext))
             }
 
             override fun onLost(network: Network) {
-                trySend(readNetworkLabel(appContext))
+                trySend(readNetworkSnapshot(appContext))
             }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities
             ) {
-                trySend(readNetworkLabel(appContext))
+                trySend(readNetworkSnapshot(appContext, networkCapabilities))
             }
         }
 
@@ -127,19 +205,25 @@ class DeviceStatusMonitor private constructor(context: Context) {
 
     val status: StateFlow<DeviceStatus> = combine(
         batteryPercentFlow,
-        networkLabelFlow
-    ) { batteryPercent, networkLabel ->
+        networkSnapshotFlow
+    ) { batteryPercent, snapshot ->
         DeviceStatus(
             batteryPercent = batteryPercent.coerceIn(0, 100),
-            networkLabel = networkLabel
+            networkLabel = snapshot.label,
+            networkType = snapshot.networkType,
+            signalLevel = snapshot.signalLevel
         )
     }.stateIn(
         scope = scope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = DeviceStatus(
-            batteryPercent = readBatteryPercent(appContext),
-            networkLabel = readNetworkLabel(appContext)
-        )
+        initialValue = readNetworkSnapshot(appContext).let { snapshot ->
+            DeviceStatus(
+                batteryPercent = readBatteryPercent(appContext),
+                networkLabel = snapshot.label,
+                networkType = snapshot.networkType,
+                signalLevel = snapshot.signalLevel
+            )
+        }
     )
 
     companion object {
