@@ -63,8 +63,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -75,7 +73,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -104,16 +101,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
-
-private class PagerOverscrollSwipeTracker {
-    var accumulatedX: Float = 0f
-    var triggered: Boolean = false
-
-    fun reset() {
-        accumulatedX = 0f
-        triggered = false
-    }
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -190,6 +177,14 @@ fun HomeScreen(
     val currentOnOpenDrawer by rememberUpdatedState(onOpenDrawer)
     val currentOnOpenIntelFeed by rememberUpdatedState(onOpenIntelFeed)
     val currentOnOpenGoogleFeed by rememberUpdatedState(onOpenGoogleFeed)
+    val currentOnSwipeRight: () -> Unit by rememberUpdatedState(newValue = {
+        if (currentSwipeRightEnabled) {
+            when (currentSwipeRightMode) {
+                SwipeRightFeedMode.KAIJU_INTEL -> currentOnOpenIntelFeed()
+                SwipeRightFeedMode.GOOGLE_APP -> currentOnOpenGoogleFeed()
+            }
+        }
+    })
 
     Column(
         modifier = modifier
@@ -227,10 +222,7 @@ fun HomeScreen(
                         }
                     } else if (absX > absY && absX >= thresholdPx) {
                         if (totalDragX > 0f && currentSwipeRightEnabled) {
-                            when (currentSwipeRightMode) {
-                                SwipeRightFeedMode.KAIJU_INTEL -> currentOnOpenIntelFeed()
-                                SwipeRightFeedMode.GOOGLE_APP -> currentOnOpenGoogleFeed()
-                            }
+                            currentOnSwipeRight()
                         }
                     }
                 }
@@ -329,119 +321,51 @@ fun HomeScreen(
                 val pagerState = rememberPagerState(pageCount = { 2 })
                 val coroutineScope = rememberCoroutineScope()
                 val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-                val swipeTracker = remember { PagerOverscrollSwipeTracker() }
-                val pagerNestedScrollConnection = remember(pagerState, swipeThresholdPx, swipeTracker) {
-                    object : NestedScrollConnection {
-                        override fun onPostScroll(
-                            consumed: Offset,
-                            available: Offset,
-                            source: NestedScrollSource
-                        ): Offset {
-                            if (source != NestedScrollSource.UserInput) {
-                                return Offset.Zero
-                            }
-                            if (pagerState.currentPage != 0) {
-                                swipeTracker.reset()
-                                return Offset.Zero
-                            }
-                            if (available.x > 0f) {
-                                if (!swipeTracker.triggered) {
-                                    swipeTracker.accumulatedX += available.x
-                                    if (swipeTracker.accumulatedX >= swipeThresholdPx) {
-                                        swipeTracker.triggered = true
-                                        swipeTracker.accumulatedX = 0f
-                                        if (currentSwipeRightEnabled) {
-                                            when (currentSwipeRightMode) {
-                                                SwipeRightFeedMode.KAIJU_INTEL ->
-                                                    currentOnOpenIntelFeed()
-
-                                                SwipeRightFeedMode.GOOGLE_APP ->
-                                                    currentOnOpenGoogleFeed()
-                                            }
-                                        }
-                                    }
-                                }
-                            } else if (consumed.x < 0f || available.x < 0f) {
-                                swipeTracker.reset()
-                            }
-                            return Offset.Zero
-                        }
-
-                        override suspend fun onPostFling(
-                            consumed: Velocity,
-                            available: Velocity
-                        ): Velocity {
-                            swipeTracker.reset()
-                            return Velocity.Zero
-                        }
-                    }
+                val currentPagerState by rememberUpdatedState(pagerState)
+                val pagerSwipeRightConnection = remember(pagerState, swipeThresholdPx) {
+                    EssentialPagerSwipeRightConnection(
+                        currentPage = { currentPagerState.currentPage },
+                        currentPageOffsetFraction = { currentPagerState.currentPageOffsetFraction },
+                        isSwipeRightEnabled = { currentSwipeRightEnabled },
+                        thresholdPx = swipeThresholdPx,
+                        onSwipeRightTriggered = { currentOnSwipeRight() }
+                    )
                 }
 
-                Box(
+                HorizontalPager(
+                    state = pagerState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                val down = awaitFirstDown(requireUnconsumed = false)
-                                var totalX = 0f
-                                var totalY = 0f
-                                var lockedHorizontal = false
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                    if (!change.pressed) break
-                                    if (change.isConsumed) continue
-                                    val delta = change.positionChange()
-                                    totalX += delta.x
-                                    totalY += delta.y
-                                    if (!lockedHorizontal &&
-                                        abs(totalX) > viewConfiguration.touchSlop &&
-                                        abs(totalX) > abs(totalY)
-                                    ) {
-                                        lockedHorizontal = true
-                                    }
-                                    if (lockedHorizontal) {
-                                        change.consume()
-                                    }
+                        .nestedScroll(pagerSwipeRightConnection),
+                    userScrollEnabled = true
+                ) { page ->
+                    when (page) {
+                        0 -> EssentialChannelsPanelPage(
+                            channelItems = channelItems,
+                            viewMode = uiState.settings.essentialAppsViewMode,
+                            restrictedPackages = uiState.settings.restrictedPackages,
+                            onAppClick = onAppClick,
+                            onUnpinEssential = onUnpinEssential,
+                            onFolderClick = { folderId -> activeFolderId = folderId },
+                            pageIndicator = "[1/2 \u25B8]",
+                            onPageIndicatorClick = {
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(1)
                                 }
                             }
-                        }
-                ) {
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .nestedScroll(pagerNestedScrollConnection),
-                        userScrollEnabled = true
-                    ) { page ->
-                        when (page) {
-                            0 -> EssentialChannelsPanelPage(
-                                channelItems = channelItems,
-                                viewMode = uiState.settings.essentialAppsViewMode,
-                                restrictedPackages = uiState.settings.restrictedPackages,
-                                onAppClick = onAppClick,
-                                onUnpinEssential = onUnpinEssential,
-                                onFolderClick = { folderId -> activeFolderId = folderId },
-                                pageIndicator = "[1/2 \u25B8]",
-                                onPageIndicatorClick = {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(1)
-                                    }
-                                }
-                            )
+                        )
 
-                            else -> FieldChecklistPanelPage(
-                                items = uiState.settings.checklistItems,
-                                onAddItem = onAddChecklistItem,
-                                onToggleItem = onToggleChecklistItem,
-                                onDeleteItem = onDeleteChecklistItem,
-                                onBackToEssential = {
-                                    coroutineScope.launch {
-                                        pagerState.animateScrollToPage(0)
-                                    }
+                        else -> FieldChecklistPanelPage(
+                            items = uiState.settings.checklistItems,
+                            onAddItem = onAddChecklistItem,
+                            onToggleItem = onToggleChecklistItem,
+                            onDeleteItem = onDeleteChecklistItem,
+                            onBackToEssential = {
+                                coroutineScope.launch {
+                                    pagerState.animateScrollToPage(0)
                                 }
-                            )
-                        }
+                            }
+                        )
                     }
                 }
             } else {
