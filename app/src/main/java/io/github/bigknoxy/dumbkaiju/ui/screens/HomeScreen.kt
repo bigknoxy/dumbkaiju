@@ -27,10 +27,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -142,6 +145,8 @@ fun HomeScreen(
 ) {
     val palette = LocalKaijuPalette.current
     val context = LocalContext.current
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
+    val isImeVisible = imeBottomPx > 0
 
     val calendarPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -238,6 +243,7 @@ fun HomeScreen(
                     }
                 }
             }
+            .imePadding()
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -438,132 +444,134 @@ fun HomeScreen(
             }
         }
 
-        // Compact Retro Media Control Bar (pinned directly above Bottom Thumb-Access Dock)
-        val resolvedMusicApp = uiState.resolveDefaultMusicApp()
-        val mediaAppLabel = resolvedMusicApp?.label?.uppercase(Locale.US)
-            ?: uiState.settings.defaultMusicPackage
-                .takeIf { it.isNotBlank() }
-                ?.uppercase(Locale.US)
-            ?: "NO AUDIO APP"
+        if (!isImeVisible) {
+            // Compact Retro Media Control Bar (pinned directly above Bottom Thumb-Access Dock)
+            val resolvedMusicApp = uiState.resolveDefaultMusicApp()
+            val mediaAppLabel = resolvedMusicApp?.label?.uppercase(Locale.US)
+                ?: uiState.settings.defaultMusicPackage
+                    .takeIf { it.isNotBlank() }
+                    ?.uppercase(Locale.US)
+                ?: "NO AUDIO APP"
 
-        KaijuPanel(
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onOpenDefaultMusicApp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "MEDIA // $mediaAppLabel",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+            KaijuPanel(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 8.dp)
-                    )
-                    KaijuButton(
-                        label = "[OPEN]",
-                        onClick = onOpenDefaultMusicApp,
-                        accent = true
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (uiState.isMusicActive) "STREAM: ACTIVE" else "STREAM: STANDBY",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (uiState.isMusicActive) palette.accent else palette.muted
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        KaijuButton(
-                            label = "[<<]",
-                            onClick = onMediaPrevious
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenDefaultMusicApp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "MEDIA // $mediaAppLabel",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
                         )
                         KaijuButton(
-                            label = "[>/||]",
-                            onClick = onMediaPlayPause,
-                            accent = uiState.isMusicActive
+                            label = "[OPEN]",
+                            onClick = onOpenDefaultMusicApp,
+                            accent = true
                         )
-                        KaijuButton(
-                            label = "[>>]",
-                            onClick = onMediaNext
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (uiState.isMusicActive) "STREAM: ACTIVE" else "STREAM: STANDBY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.isMusicActive) palette.accent else palette.muted
                         )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            KaijuButton(
+                                label = "[<<]",
+                                onClick = onMediaPrevious
+                            )
+                            KaijuButton(
+                                label = "[>/||]",
+                                onClick = onMediaPlayPause,
+                                accent = uiState.isMusicActive
+                            )
+                            KaijuButton(
+                                label = "[>>]",
+                                onClick = onMediaNext
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        // Fixed Bottom Thumb-Access Dock
-        KaijuPanel(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(8.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    KaijuButton(
-                        label = if (uiState.settings.pagerModeActive) "[PAGER: ON]" else "[PAGER: OFF]",
-                        onClick = onTogglePagerMode,
-                        filled = uiState.settings.pagerModeActive,
-                        accent = uiState.settings.pagerModeActive,
-                        modifier = Modifier.weight(1.25f)
-                    )
-                    KaijuButton(
-                        label = "[INSIGHTS]",
-                        onClick = onOpenInsights,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(if (uiState.settings.hasAnyPluginEnabled) 6.dp else 8.dp)
-                ) {
-                    if (uiState.settings.hasAnyPluginEnabled) {
+            // Fixed Bottom Thumb-Access Dock
+            KaijuPanel(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding(),
+                contentPadding = PaddingValues(8.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         KaijuButton(
-                            label = "[SETTINGS]",
-                            onClick = onOpenSettings,
-                            horizontalPadding = 6.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        KaijuButton(
-                            label = "[PLUGINS]",
-                            onClick = onOpenPluginsHub,
-                            horizontalPadding = 6.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        KaijuButton(
-                            label = "[APPS]",
-                            onClick = onOpenDrawer,
-                            accent = true,
-                            horizontalPadding = 6.dp,
-                            modifier = Modifier.weight(1f)
-                        )
-                    } else {
-                        KaijuButton(
-                            label = "[SETTINGS]",
-                            onClick = onOpenSettings,
-                            modifier = Modifier.weight(1f)
-                        )
-                        KaijuButton(
-                            label = "[APPS]",
-                            onClick = onOpenDrawer,
-                            accent = true,
+                            label = if (uiState.settings.pagerModeActive) "[PAGER: ON]" else "[PAGER: OFF]",
+                            onClick = onTogglePagerMode,
+                            filled = uiState.settings.pagerModeActive,
+                            accent = uiState.settings.pagerModeActive,
                             modifier = Modifier.weight(1.25f)
                         )
+                        KaijuButton(
+                            label = "[INSIGHTS]",
+                            onClick = onOpenInsights,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(if (uiState.settings.hasAnyPluginEnabled) 6.dp else 8.dp)
+                    ) {
+                        if (uiState.settings.hasAnyPluginEnabled) {
+                            KaijuButton(
+                                label = "[SETTINGS]",
+                                onClick = onOpenSettings,
+                                horizontalPadding = 6.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            KaijuButton(
+                                label = "[PLUGINS]",
+                                onClick = onOpenPluginsHub,
+                                horizontalPadding = 6.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            KaijuButton(
+                                label = "[APPS]",
+                                onClick = onOpenDrawer,
+                                accent = true,
+                                horizontalPadding = 6.dp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            KaijuButton(
+                                label = "[SETTINGS]",
+                                onClick = onOpenSettings,
+                                modifier = Modifier.weight(1f)
+                            )
+                            KaijuButton(
+                                label = "[APPS]",
+                                onClick = onOpenDrawer,
+                                accent = true,
+                                modifier = Modifier.weight(1.25f)
+                            )
+                        }
                     }
                 }
             }
