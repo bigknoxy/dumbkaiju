@@ -28,6 +28,16 @@ class HerdrSecretStore(context: Context) {
 
     fun getPrivateKey(): String? = readSecret(KEY_PRIVATE_KEY)
 
+    fun savePublicKey(publicKey: String) {
+        if (publicKey.isBlank()) {
+            prefs.edit().remove(KEY_PUBLIC_KEY).apply()
+        } else {
+            prefs.edit().putString(KEY_PUBLIC_KEY, publicKey.trim()).apply()
+        }
+    }
+
+    fun getPublicKey(): String? = prefs.getString(KEY_PUBLIC_KEY, null)
+
     fun savePassphrase(passphrase: String) {
         if (passphrase.isEmpty()) {
             prefs.edit().remove(KEY_PASSPHRASE).apply()
@@ -115,6 +125,7 @@ class HerdrSecretStore(context: Context) {
         const val PREFS_NAME = "dumbkaiju_herdr_secrets"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val KEY_PRIVATE_KEY = "ssh_private_key"
+        const val KEY_PUBLIC_KEY = "ssh_public_key"
         const val KEY_PASSPHRASE = "ssh_passphrase"
         const val KEY_PASSWORD = "ssh_password"
     }

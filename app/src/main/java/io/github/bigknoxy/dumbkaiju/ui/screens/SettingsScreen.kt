@@ -1,6 +1,9 @@
 package io.github.bigknoxy.dumbkaiju.ui.screens
 
 import android.app.role.RoleManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -56,6 +59,7 @@ import io.github.bigknoxy.dumbkaiju.data.HerdrAuthMode
 import io.github.bigknoxy.dumbkaiju.data.KaijuBackdropStyle
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrKeyGenerator
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.IntelFeedConfigSection
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
@@ -126,6 +130,7 @@ fun SettingsScreen(
     onTogglePluginAsciiShrine: (Boolean) -> Unit,
     onSaveHerdrConfig: (String, Int, String, HerdrAuthMode, String) -> Unit,
     onSaveHerdrSecrets: (String?, String?, String?) -> Unit,
+    onGenerateHerdrSshKeyPair: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -156,6 +161,22 @@ fun SettingsScreen(
     var herdrPassphraseDraft by remember { mutableStateOf("") }
     var herdrPasswordDraft by remember { mutableStateOf("") }
     var herdrSaveStatus by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(uiState.herdrPublicKey) {
+        if (uiState.herdrPublicKey.isNotBlank()) {
+            herdrSaveStatus = "SSH KEYPAIR GENERATED — COPY & RUN INSTALL CMD ON DEVBOX"
+        }
+    }
+
+    fun copyHerdrText(label: String, text: String, confirmation: String) {
+        val copied = runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return@runCatching false
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+            true
+        }.getOrDefault(false)
+        herdrSaveStatus = if (copied) confirmation else "CLIPBOARD COPY FAILED"
+    }
 
     val herdrKeyImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -1247,6 +1268,79 @@ fun SettingsScreen(
                                     }
                                 }
                                 KaijuButton(
+                                    label = "[GENERATE NEW SSH KEY]",
+                                    onClick = {
+                                        herdrSaveStatus = "GENERATING SSH KEYPAIR..."
+                                        onGenerateHerdrSshKeyPair()
+                                    },
+                                    filled = true,
+                                    accent = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (uiState.herdrPublicKey.isNotBlank()) {
+                                    val publicKey = uiState.herdrPublicKey
+                                    val preview = if (publicKey.length > 48) {
+                                        "${publicKey.take(26)}…${publicKey.takeLast(18)}"
+                                    } else {
+                                        publicKey
+                                    }
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(palette.surfaceElevated)
+                                            .border(width = palette.borderWidthDp.dp, color = palette.accent)
+                                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "SSH PUBLIC KEY READY",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.accent
+                                        )
+                                        Text(
+                                            text = preview,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = FontFamily.Monospace
+                                            ),
+                                            color = palette.primary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            KaijuButton(
+                                                label = "[COPY PUBLIC KEY]",
+                                                onClick = {
+                                                    copyHerdrText(
+                                                        label = "Herdr SSH public key",
+                                                        text = publicKey,
+                                                        confirmation = "PUBLIC KEY COPIED TO CLIPBOARD"
+                                                    )
+                                                },
+                                                horizontalPadding = 4.dp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            KaijuButton(
+                                                label = "[COPY 1-LINE INSTALL CMD]",
+                                                onClick = {
+                                                    copyHerdrText(
+                                                        label = "Herdr SSH install command",
+                                                        text = HerdrKeyGenerator.buildAuthorizedKeysCommand(
+                                                            publicKey
+                                                        ),
+                                                        confirmation = "COPIED! PASTE ONCE IN TERMIUS OR DEVBOX SHELL"
+                                                    )
+                                                },
+                                                horizontalPadding = 4.dp,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                                KaijuButton(
                                     label = "[IMPORT KEY FILE]",
                                     onClick = { herdrKeyImportLauncher.launch(arrayOf("*/*")) },
                                     modifier = Modifier.fillMaxWidth()
@@ -1336,7 +1430,9 @@ fun SettingsScreen(
                             )
                             if (herdrSaveStatus != null) {
                                 val isError = herdrSaveStatus == "HOST / IP REQUIRED" ||
-                                    herdrSaveStatus == "KEY IMPORT FAILED"
+                                    herdrSaveStatus == "KEY IMPORT FAILED" ||
+                                    herdrSaveStatus == "SSH KEYPAIR GENERATION FAILED" ||
+                                    herdrSaveStatus == "CLIPBOARD COPY FAILED"
                                 Text(
                                     text = herdrSaveStatus.orEmpty(),
                                     style = MaterialTheme.typography.labelSmall,

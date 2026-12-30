@@ -38,6 +38,7 @@ import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
 import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrKeyGenerator
 import io.github.bigknoxy.dumbkaiju.terminal.HerdrSecretStore
 import io.github.bigknoxy.dumbkaiju.terminal.HerdrSshClient
 import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
@@ -93,7 +94,8 @@ data class LauncherUiState(
     val timerRunning: Boolean = false,
     val timerCompletedAlert: Boolean = false,
     val herdrHasPrivateKey: Boolean = false,
-    val herdrHasPassword: Boolean = false
+    val herdrHasPassword: Boolean = false,
+    val herdrPublicKey: String = ""
 ) {
     /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
     fun resolveDefaultMusicApp(): AppInfo? {
@@ -181,7 +183,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update {
             it.copy(
                 herdrHasPrivateKey = herdrSecretStore.hasPrivateKey(),
-                herdrHasPassword = herdrSecretStore.hasPassword()
+                herdrHasPassword = herdrSecretStore.hasPassword(),
+                herdrPublicKey = herdrSecretStore.getPublicKey().orEmpty()
             )
         }
     }
@@ -725,6 +728,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 if (password != null) herdrSecretStore.savePassword(password)
             }
             refreshHerdrSecretFlags()
+        }
+    }
+
+    fun generateHerdrSshKeyPair() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(statusMessage = "GENERATING SSH KEYPAIR...") }
+            val generated = withContext(Dispatchers.Default) {
+                runCatching { HerdrKeyGenerator.generateRsaKeyPair() }.getOrNull()
+            }
+            if (generated == null) {
+                _uiState.update { it.copy(statusMessage = "SSH KEYPAIR GENERATION FAILED") }
+                return@launch
+            }
+            withContext(Dispatchers.IO) {
+                herdrSecretStore.savePrivateKey(generated.privateKeyPem)
+                herdrSecretStore.savePublicKey(generated.publicKeyAuthorizedLine)
+            }
+            preferences.setHerdrAuthMode(HerdrAuthMode.PRIVATE_KEY)
+            _uiState.update {
+                it.copy(
+                    herdrHasPrivateKey = herdrSecretStore.hasPrivateKey(),
+                    herdrPublicKey = generated.publicKeyAuthorizedLine,
+                    statusMessage = "SSH KEYPAIR GENERATED — COPY & RUN INSTALL CMD ON DEVBOX"
+                )
+            }
         }
     }
 
