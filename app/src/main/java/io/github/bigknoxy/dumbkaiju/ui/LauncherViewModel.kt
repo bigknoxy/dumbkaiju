@@ -21,6 +21,7 @@ import io.github.bigknoxy.dumbkaiju.data.CalendarUiState
 import io.github.bigknoxy.dumbkaiju.data.DailyUsageReport
 import io.github.bigknoxy.dumbkaiju.data.DownloadInstallResult
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
+import io.github.bigknoxy.dumbkaiju.data.HerdrAuthMode
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedRepository
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
@@ -36,6 +37,10 @@ import io.github.bigknoxy.dumbkaiju.data.WeatherRepository
 import io.github.bigknoxy.dumbkaiju.data.WeatherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuEmblem
 import io.github.bigknoxy.dumbkaiju.ui.theme.KaijuThemeMode
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrSecretStore
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrSshClient
+import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -86,7 +91,9 @@ data class LauncherUiState(
     val timerDurationMinutes: Int = 5,
     val timerRemainingSeconds: Int = 5 * 60,
     val timerRunning: Boolean = false,
-    val timerCompletedAlert: Boolean = false
+    val timerCompletedAlert: Boolean = false,
+    val herdrHasPrivateKey: Boolean = false,
+    val herdrHasPassword: Boolean = false
 ) {
     /** Resolves the configured audio app, or auto-detects from [musicApps] (preferring Spotify). */
     fun resolveDefaultMusicApp(): AppInfo? {
@@ -110,6 +117,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val weatherRepository = WeatherRepository(application)
     private val calendarRepository = CalendarRepository(application)
     private val intelFeedRepository = IntelFeedRepository()
+    private val herdrSecretStore = HerdrSecretStore(application)
+    private val herdrSshClient = HerdrSshClient()
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val installedVersion = AppUpdater.getInstalledVersionName(application)
     private var lastSilentCheckAttemptMs = 0L
@@ -121,6 +130,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var timerJob: Job? = null
     private var appLoadJob: Job? = null
     private var packageReloadJob: Job? = null
+    private var pendingHerdrCommand: String? = null
 
     private val packageChangesReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -136,10 +146,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow(LauncherUiState(installedVersion = installedVersion))
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
+    val herdrConnectionState: StateFlow<HerdrConnectionState> = herdrSshClient.connectionState
+    val herdrTerminalLines: StateFlow<List<String>> = herdrSshClient.terminalLines
+
     init {
         observeSettings()
         registerPackageChangesReceiver()
+        refreshHerdrSecretFlags()
+        observeHerdrConnection()
         refreshAll()
+    }
+
+    private fun observeHerdrConnection() {
+        viewModelScope.launch {
+            herdrConnectionState.collect { state ->
+                when (state) {
+                    is HerdrConnectionState.Connected -> {
+                        val pending = pendingHerdrCommand
+                        pendingHerdrCommand = null
+                        if (pending != null) {
+                            herdrSshClient.sendCommand(pending)
+                        }
+                    }
+
+                    is HerdrConnectionState.Error,
+                    is HerdrConnectionState.Disconnected -> pendingHerdrCommand = null
+                    is HerdrConnectionState.Connecting -> Unit
+                }
+            }
+        }
+    }
+
+    private fun refreshHerdrSecretFlags() {
+        _uiState.update {
+            it.copy(
+                herdrHasPrivateKey = herdrSecretStore.hasPrivateKey(),
+                herdrHasPassword = herdrSecretStore.hasPassword()
+            )
+        }
     }
 
     private fun registerPackageChangesReceiver() {
@@ -613,6 +657,131 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             preferences.setPluginArcadeEnabled(enabled)
         }
+    }
+
+    fun setPluginHerdrTerminalEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPluginHerdrTerminalEnabled(enabled)
+        }
+    }
+
+    fun setPluginAsciiShrineEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPluginAsciiShrineEnabled(enabled)
+        }
+    }
+
+    fun setHerdrHost(host: String) {
+        viewModelScope.launch {
+            preferences.setHerdrHost(host)
+        }
+    }
+
+    fun setHerdrPort(port: Int) {
+        viewModelScope.launch {
+            preferences.setHerdrPort(port)
+        }
+    }
+
+    fun setHerdrUsername(username: String) {
+        viewModelScope.launch {
+            preferences.setHerdrUsername(username)
+        }
+    }
+
+    fun setHerdrAuthMode(mode: HerdrAuthMode) {
+        viewModelScope.launch {
+            preferences.setHerdrAuthMode(mode)
+        }
+    }
+
+    fun setHerdrStartupCommand(command: String) {
+        viewModelScope.launch {
+            preferences.setHerdrStartupCommand(command)
+        }
+    }
+
+    fun saveHerdrConfig(
+        host: String,
+        port: Int,
+        username: String,
+        authMode: HerdrAuthMode,
+        startupCommand: String
+    ) {
+        viewModelScope.launch {
+            preferences.setHerdrHost(host)
+            preferences.setHerdrPort(port)
+            preferences.setHerdrUsername(username)
+            preferences.setHerdrAuthMode(authMode)
+            preferences.setHerdrStartupCommand(startupCommand)
+        }
+    }
+
+    fun saveHerdrSecrets(privateKey: String?, passphrase: String?, password: String?) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                if (privateKey != null) herdrSecretStore.savePrivateKey(privateKey)
+                if (passphrase != null) herdrSecretStore.savePassphrase(passphrase)
+                if (password != null) herdrSecretStore.savePassword(password)
+            }
+            refreshHerdrSecretFlags()
+        }
+    }
+
+    fun connectHerdr() {
+        val currentState = herdrConnectionState.value
+        if (currentState is HerdrConnectionState.Connected ||
+            currentState is HerdrConnectionState.Connecting
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            val settings = preferences.settingsFlow.first()
+            val host = settings.herdrHost.trim()
+            if (host.isBlank()) return@launch
+            val secrets = withContext(Dispatchers.IO) {
+                Triple(
+                    herdrSecretStore.getPrivateKey().orEmpty(),
+                    herdrSecretStore.getPassphrase().orEmpty(),
+                    herdrSecretStore.getPassword().orEmpty()
+                )
+            }
+            herdrSshClient.connect(
+                host = host,
+                port = settings.herdrPort.coerceIn(1, 65535),
+                username = settings.herdrUsername.trim().ifBlank { "root" },
+                authMode = settings.herdrAuthMode,
+                privateKeyPem = secrets.first,
+                passphrase = secrets.second,
+                password = secrets.third,
+                startupCommand = settings.herdrStartupCommand
+            )
+        }
+    }
+
+    fun disconnectHerdr() {
+        pendingHerdrCommand = null
+        herdrSshClient.disconnect()
+    }
+
+    fun sendHerdrCommand(cmd: String) {
+        if (herdrConnectionState.value is HerdrConnectionState.Connected) {
+            herdrSshClient.sendCommand(cmd)
+            return
+        }
+        if (_uiState.value.settings.herdrHost.isBlank()) return
+        pendingHerdrCommand = cmd
+        if (herdrConnectionState.value !is HerdrConnectionState.Connecting) {
+            connectHerdr()
+        }
+    }
+
+    fun sendHerdrKey(key: TerminalKey) {
+        herdrSshClient.sendKey(key)
+    }
+
+    fun clearHerdrTerminal() {
+        herdrSshClient.clearBuffer()
     }
 
     fun addChecklistItem(text: String) {
@@ -1092,6 +1261,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
         packageReloadJob?.cancel()
         appLoadJob?.cancel()
+        herdrSshClient.disconnect()
         super.onCleared()
     }
 

@@ -106,6 +106,8 @@ private fun DumbKaijuApp(
     onOpenDndPolicySettings: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val herdrConnectionState by viewModel.herdrConnectionState.collectAsState()
+    val herdrTerminalLines by viewModel.herdrTerminalLines.collectAsState()
     val settings = uiState.settings
     val context = LocalContext.current
 
@@ -231,7 +233,14 @@ private fun DumbKaijuApp(
                         onRefreshCalendar = viewModel::refreshCalendar,
                         onAddChecklistItem = viewModel::addChecklistItem,
                         onToggleChecklistItem = viewModel::toggleChecklistItem,
-                        onDeleteChecklistItem = viewModel::deleteChecklistItem
+                        onDeleteChecklistItem = viewModel::deleteChecklistItem,
+                        herdrConnectionState = herdrConnectionState,
+                        herdrTerminalLines = herdrTerminalLines,
+                        onHerdrConnect = viewModel::connectHerdr,
+                        onHerdrDisconnect = viewModel::disconnectHerdr,
+                        onHerdrSendCommand = viewModel::sendHerdrCommand,
+                        onHerdrSendKey = viewModel::sendHerdrKey,
+                        onHerdrClearTerminal = viewModel::clearHerdrTerminal
                     )
                 }
 
@@ -304,7 +313,11 @@ private fun DumbKaijuApp(
                         onRemoveIntelFeedKeyword = viewModel::removeIntelFeedKeyword,
                         onAddIntelFeedCustomUrl = viewModel::addIntelFeedCustomUrl,
                         onRemoveIntelFeedCustomUrl = viewModel::removeIntelFeedCustomUrl,
-                        onOpenPluginsHub = { viewModel.navigateTo(LauncherScreen.PLUGINS_HUB) }
+                        onOpenPluginsHub = { viewModel.navigateTo(LauncherScreen.PLUGINS_HUB) },
+                        onTogglePluginHerdr = viewModel::setPluginHerdrTerminalEnabled,
+                        onTogglePluginAsciiShrine = viewModel::setPluginAsciiShrineEnabled,
+                        onSaveHerdrConfig = viewModel::saveHerdrConfig,
+                        onSaveHerdrSecrets = viewModel::saveHerdrSecrets
                     )
                 }
 

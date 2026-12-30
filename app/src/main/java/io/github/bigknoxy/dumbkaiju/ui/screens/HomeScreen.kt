@@ -89,6 +89,8 @@ import io.github.bigknoxy.dumbkaiju.data.DeviceStatusMonitor
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
+import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.HeroCommandConsole
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
@@ -129,6 +131,13 @@ fun HomeScreen(
     onAddChecklistItem: (String) -> Unit,
     onToggleChecklistItem: (String) -> Unit,
     onDeleteChecklistItem: (String) -> Unit,
+    herdrConnectionState: HerdrConnectionState,
+    herdrTerminalLines: List<String>,
+    onHerdrConnect: () -> Unit,
+    onHerdrDisconnect: () -> Unit,
+    onHerdrSendCommand: (String) -> Unit,
+    onHerdrSendKey: (TerminalKey) -> Unit,
+    onHerdrClearTerminal: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -313,73 +322,119 @@ fun HomeScreen(
         }
 
         // User-curated Essential Apps & Folders (List or Themed 4-Column Icon Grid)
-        // When the Field Checklist plugin is enabled, this panel becomes a 2-page pager.
+        // Swipeable dynamic pager: Essential -> Checklist (optional) -> Herdr Terminal (optional).
+        val homePages = remember(
+            uiState.settings.pluginChecklistEnabled,
+            uiState.settings.pluginHerdrTerminalEnabled,
+            uiState.settings.pluginAsciiShrineEnabled
+        ) {
+            buildList {
+                add(HomePanelPage.ESSENTIAL)
+                if (uiState.settings.pluginChecklistEnabled) {
+                    add(HomePanelPage.CHECKLIST)
+                }
+                if (uiState.settings.pluginHerdrTerminalEnabled) {
+                    add(HomePanelPage.HERDR_TERMINAL)
+                }
+                if (uiState.settings.pluginAsciiShrineEnabled) {
+                    add(HomePanelPage.ASCII_SHRINE)
+                }
+            }
+        }
+        val pagerState = rememberPagerState(pageCount = { homePages.size })
+        val coroutineScope = rememberCoroutineScope()
+        val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+        val currentPagerState by rememberUpdatedState(pagerState)
+        val pagerSwipeRightConnection = remember(pagerState, swipeThresholdPx) {
+            EssentialPagerSwipeRightConnection(
+                currentPage = { currentPagerState.currentPage },
+                currentPageOffsetFraction = { currentPagerState.currentPageOffsetFraction },
+                isSwipeRightEnabled = { currentSwipeRightEnabled },
+                thresholdPx = swipeThresholdPx,
+                onSwipeRightTriggered = { currentOnSwipeRight() }
+            )
+        }
+        LaunchedEffect(homePages.size) {
+            if (pagerState.currentPage >= homePages.size) {
+                pagerState.scrollToPage(0)
+            }
+        }
+
         KaijuPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
             contentPadding = PaddingValues(10.dp)
         ) {
-            if (uiState.settings.pluginChecklistEnabled) {
-                val pagerState = rememberPagerState(pageCount = { 2 })
-                val coroutineScope = rememberCoroutineScope()
-                val swipeThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-                val currentPagerState by rememberUpdatedState(pagerState)
-                val pagerSwipeRightConnection = remember(pagerState, swipeThresholdPx) {
-                    EssentialPagerSwipeRightConnection(
-                        currentPage = { currentPagerState.currentPage },
-                        currentPageOffsetFraction = { currentPagerState.currentPageOffsetFraction },
-                        isSwipeRightEnabled = { currentSwipeRightEnabled },
-                        thresholdPx = swipeThresholdPx,
-                        onSwipeRightTriggered = { currentOnSwipeRight() }
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(pagerSwipeRightConnection),
+                userScrollEnabled = true
+            ) { page ->
+                val panelPage = homePages.getOrNull(page) ?: HomePanelPage.ESSENTIAL
+                val pageIndicator = if (homePages.size > 1) {
+                    val arrow = if (page < homePages.lastIndex) " \u25B8" else ""
+                    "[${page + 1}/${homePages.size}$arrow]"
+                } else {
+                    null
+                }
+                val onPageIndicatorClick: (() -> Unit)? = if (homePages.size > 1) {
+                    {
+                        coroutineScope.launch {
+                            pagerState.animateScrollToPage((page + 1) % homePages.size)
+                        }
+                    }
+                } else {
+                    null
+                }
+
+                when (panelPage) {
+                    HomePanelPage.ESSENTIAL -> EssentialChannelsPanelPage(
+                        channelItems = channelItems,
+                        viewMode = uiState.settings.essentialAppsViewMode,
+                        restrictedPackages = uiState.settings.restrictedPackages,
+                        onAppClick = onAppClick,
+                        onUnpinEssential = onUnpinEssential,
+                        onFolderClick = { folderId -> activeFolderId = folderId },
+                        pageIndicator = pageIndicator,
+                        onPageIndicatorClick = onPageIndicatorClick
+                    )
+
+                    HomePanelPage.CHECKLIST -> FieldChecklistPanelPage(
+                        items = uiState.settings.checklistItems,
+                        onAddItem = onAddChecklistItem,
+                        onToggleItem = onToggleChecklistItem,
+                        onDeleteItem = onDeleteChecklistItem,
+                        pageIndicator = pageIndicator.orEmpty(),
+                        onPageIndicatorClick = onPageIndicatorClick ?: {}
+                    )
+
+                    HomePanelPage.HERDR_TERMINAL -> HerdrTerminalPanelPage(
+                        settings = uiState.settings,
+                        connectionState = herdrConnectionState,
+                        terminalLines = herdrTerminalLines,
+                        pageIndicator = pageIndicator.orEmpty(),
+                        onPageIndicatorClick = onPageIndicatorClick ?: {},
+                        onConnect = onHerdrConnect,
+                        onDisconnect = onHerdrDisconnect,
+                        onSendCommand = onHerdrSendCommand,
+                        onSendKey = onHerdrSendKey,
+                        onClearTerminal = onHerdrClearTerminal,
+                        onOpenSettings = onOpenSettings
+                    )
+
+                    HomePanelPage.ASCII_SHRINE -> KaijuAsciiShrinePage(
+                        pageIndicator = pageIndicator.orEmpty(),
+                        onPageIndicatorClick = onPageIndicatorClick ?: {},
+                        onRoar = {
+                            if (uiState.settings.roarSoundEnabled) {
+                                KaijuRoarSynthesizer.playRoar(uiState.settings.kaijuEmblem)
+                            }
+                        }
                     )
                 }
-
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(pagerSwipeRightConnection),
-                    userScrollEnabled = true
-                ) { page ->
-                    when (page) {
-                        0 -> EssentialChannelsPanelPage(
-                            channelItems = channelItems,
-                            viewMode = uiState.settings.essentialAppsViewMode,
-                            restrictedPackages = uiState.settings.restrictedPackages,
-                            onAppClick = onAppClick,
-                            onUnpinEssential = onUnpinEssential,
-                            onFolderClick = { folderId -> activeFolderId = folderId },
-                            pageIndicator = "[1/2 \u25B8]",
-                            onPageIndicatorClick = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(1)
-                                }
-                            }
-                        )
-
-                        else -> FieldChecklistPanelPage(
-                            items = uiState.settings.checklistItems,
-                            onAddItem = onAddChecklistItem,
-                            onToggleItem = onToggleChecklistItem,
-                            onDeleteItem = onDeleteChecklistItem,
-                            onBackToEssential = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(0)
-                                }
-                            }
-                        )
-                    }
-                }
-            } else {
-                EssentialChannelsPanelPage(
-                    channelItems = channelItems,
-                    viewMode = uiState.settings.essentialAppsViewMode,
-                    restrictedPackages = uiState.settings.restrictedPackages,
-                    onAppClick = onAppClick,
-                    onUnpinEssential = onUnpinEssential,
-                    onFolderClick = { folderId -> activeFolderId = folderId }
-                )
             }
         }
 
@@ -727,7 +782,8 @@ private fun FieldChecklistPanelPage(
     onAddItem: (String) -> Unit,
     onToggleItem: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
-    onBackToEssential: () -> Unit
+    pageIndicator: String,
+    onPageIndicatorClick: () -> Unit
 ) {
     val palette = LocalKaijuPalette.current
     var draft by remember { mutableStateOf("") }
@@ -745,13 +801,13 @@ private fun FieldChecklistPanelPage(
                 maxLines = 1
             )
             Text(
-                text = "[\u25C2 2/2]",
+                text = pageIndicator,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = palette.accent,
                 maxLines = 1,
                 modifier = Modifier
-                    .clickable(onClick = onBackToEssential)
+                    .clickable(onClick = onPageIndicatorClick)
                     .padding(horizontal = 2.dp, vertical = 2.dp)
             )
         }
@@ -875,6 +931,13 @@ private fun FieldChecklistPanelPage(
             }
         }
     }
+}
+
+private enum class HomePanelPage {
+    ESSENTIAL,
+    CHECKLIST,
+    HERDR_TERMINAL,
+    ASCII_SHRINE
 }
 
 private sealed interface EssentialChannelItem {
