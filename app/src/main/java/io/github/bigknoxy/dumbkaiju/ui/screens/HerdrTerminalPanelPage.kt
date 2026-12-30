@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -29,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -120,11 +125,16 @@ fun HerdrTerminalPanelPage(
     if (expanded) {
         Dialog(
             onDismissRequest = { expanded = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
+                    .systemBarsPadding()
+                    .imePadding()
                     .background(palette.background)
                     .border(width = palette.borderWidthDp.dp, color = palette.accent)
                     .padding(12.dp),
@@ -428,10 +438,17 @@ private fun HerdrTerminalViewport(
 ) {
     val palette = LocalKaijuPalette.current
     val listState = rememberLazyListState()
+    val imeBottomPx = WindowInsets.ime.getBottom(LocalDensity.current)
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) {
             listState.scrollToItem(lines.lastIndex)
+        }
+    }
+
+    LaunchedEffect(imeBottomPx) {
+        if (imeBottomPx > 0 && lines.isNotEmpty()) {
+            listState.animateScrollToItem(lines.lastIndex)
         }
     }
 
