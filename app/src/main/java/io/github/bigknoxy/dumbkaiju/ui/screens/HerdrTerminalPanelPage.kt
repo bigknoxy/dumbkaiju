@@ -1,0 +1,480 @@
+package io.github.bigknoxy.dumbkaiju.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
+import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
+import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
+import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
+import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
+
+private data class QuickLaunchPill(val label: String, val command: String)
+
+private val QuickLaunchPills = listOf(
+    QuickLaunchPill("HC", "hc"),
+    QuickLaunchPill("FREEHAND", "freehand"),
+    QuickLaunchPill("PI", "pi"),
+    QuickLaunchPill("OPENCODE", "opencode"),
+    QuickLaunchPill("LS", "ls")
+)
+
+private val SpecialKeyBarKeys = listOf(
+    TerminalKey.CTRL_C,
+    TerminalKey.ESC,
+    TerminalKey.TAB,
+    TerminalKey.UP,
+    TerminalKey.DOWN,
+    TerminalKey.CTRL_BACKSLASH
+)
+
+@Composable
+fun HerdrTerminalPanelPage(
+    settings: LauncherSettings,
+    connectionState: HerdrConnectionState,
+    terminalLines: List<String>,
+    pageIndicator: String,
+    onPageIndicatorClick: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onSendCommand: (String) -> Unit,
+    onSendKey: (TerminalKey) -> Unit,
+    onClearTerminal: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    var expanded by remember { mutableStateOf(false) }
+    val hostConfigured = settings.herdrHost.isNotBlank()
+
+    Column(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        HerdrCompactHeader(
+            connectionState = connectionState,
+            hostConfigured = hostConfigured,
+            pageIndicator = pageIndicator,
+            onPageIndicatorClick = onPageIndicatorClick,
+            onConnect = onConnect,
+            onDisconnect = onDisconnect,
+            onExpand = { expanded = true }
+        )
+
+        if (!hostConfigured) {
+            HerdrSetupPrompt(
+                onOpenSettings = onOpenSettings,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        } else {
+            HerdrSessionBody(
+                connectionState = connectionState,
+                terminalLines = terminalLines,
+                onSendCommand = onSendCommand,
+                onSendKey = onSendKey,
+                onClearTerminal = onClearTerminal,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            )
+        }
+    }
+
+    if (expanded) {
+        Dialog(
+            onDismissRequest = { expanded = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(palette.background)
+                    .border(width = palette.borderWidthDp.dp, color = palette.accent)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "HERDR TERMINAL // EXPANDED",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        HerdrStatusBadge(connectionState = connectionState)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val active = connectionState is HerdrConnectionState.Connected ||
+                            connectionState is HerdrConnectionState.Connecting
+                        KaijuButton(
+                            label = if (active) "[DISC]" else "[CONNECT]",
+                            onClick = { if (active) onDisconnect() else onConnect() },
+                            enabled = hostConfigured,
+                            horizontalPadding = 8.dp
+                        )
+                        KaijuButton(
+                            label = "[CLOSE]",
+                            onClick = { expanded = false },
+                            accent = true,
+                            horizontalPadding = 8.dp
+                        )
+                    }
+                }
+
+                if (!hostConfigured) {
+                    HerdrSetupPrompt(
+                        onOpenSettings = onOpenSettings,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                } else {
+                    HerdrSessionBody(
+                        connectionState = connectionState,
+                        terminalLines = terminalLines,
+                        onSendCommand = onSendCommand,
+                        onSendKey = onSendKey,
+                        onClearTerminal = onClearTerminal,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HerdrCompactHeader(
+    connectionState: HerdrConnectionState,
+    hostConfigured: Boolean,
+    pageIndicator: String,
+    onPageIndicatorClick: () -> Unit,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onExpand: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+    val active = connectionState is HerdrConnectionState.Connected ||
+        connectionState is HerdrConnectionState.Connecting
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "HERDR TERMINAL",
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            HerdrStatusBadge(connectionState = connectionState)
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            KaijuButton(
+                label = if (active) "[DISC]" else "[CONNECT]",
+                onClick = { if (active) onDisconnect() else onConnect() },
+                enabled = hostConfigured,
+                horizontalPadding = 6.dp
+            )
+            KaijuButton(
+                label = "[EXPAND]",
+                onClick = onExpand,
+                horizontalPadding = 6.dp
+            )
+            Text(
+                text = pageIndicator,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = palette.accent,
+                maxLines = 1,
+                modifier = Modifier
+                    .clickable(onClick = onPageIndicatorClick)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun HerdrStatusBadge(connectionState: HerdrConnectionState) {
+    val palette = LocalKaijuPalette.current
+    val (label, color) = when (connectionState) {
+        is HerdrConnectionState.Connected -> "[ONLINE]" to palette.accent
+        is HerdrConnectionState.Connecting -> "[CONNECTING]" to palette.primary
+        is HerdrConnectionState.Error -> "[ERR]" to palette.danger
+        is HerdrConnectionState.Disconnected -> "[OFFLINE]" to palette.muted
+    }
+    val detail = when (connectionState) {
+        is HerdrConnectionState.Connected -> " // ${connectionState.hostLabel}"
+        is HerdrConnectionState.Error -> " // ${connectionState.message}"
+        else -> ""
+    }
+    Text(
+        text = label + detail,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun HerdrSetupPrompt(
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    Box(
+        modifier = modifier
+            .background(palette.background)
+            .border(width = palette.borderWidthDp.dp, color = palette.border)
+            .padding(14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "SSH HOST NOT CONFIGURED",
+                style = MaterialTheme.typography.titleSmall,
+                color = palette.primary,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "ADD YOUR HERDR SERVER HOST AND CREDENTIALS IN SETTINGS -> PLUGINS.",
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.muted,
+                textAlign = TextAlign.Center
+            )
+            KaijuButton(
+                label = "[CONFIGURE SSH]",
+                onClick = onOpenSettings,
+                accent = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun HerdrSessionBody(
+    connectionState: HerdrConnectionState,
+    terminalLines: List<String>,
+    onSendCommand: (String) -> Unit,
+    onSendKey: (TerminalKey) -> Unit,
+    onClearTerminal: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    var command by remember { mutableStateOf("") }
+
+    fun submitCommand() {
+        val trimmed = command.trim()
+        if (trimmed.isNotEmpty()) {
+            onSendCommand(trimmed)
+            command = ""
+        }
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            QuickLaunchPills.forEach { pill ->
+                KaijuButton(
+                    label = "[${pill.label}]",
+                    onClick = { onSendCommand(pill.command) },
+                    horizontalPadding = 7.dp
+                )
+            }
+            KaijuButton(
+                label = "[CLEAR]",
+                onClick = onClearTerminal,
+                horizontalPadding = 7.dp
+            )
+        }
+
+        HerdrTerminalViewport(
+            lines = terminalLines,
+            connected = connectionState is HerdrConnectionState.Connected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SpecialKeyBarKeys.forEach { key ->
+                KaijuButton(
+                    label = "[${key.label}]",
+                    onClick = { onSendKey(key) },
+                    horizontalPadding = 7.dp
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(palette.surfaceElevated)
+                    .border(width = palette.borderWidthDp.dp, color = palette.border)
+                    .padding(horizontal = 8.dp, vertical = 7.dp)
+            ) {
+                if (command.isEmpty()) {
+                    Text(
+                        text = "COMMAND...",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = command,
+                    onValueChange = { command = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        color = palette.primary,
+                        fontFamily = FontFamily.Monospace
+                    ),
+                    cursorBrush = SolidColor(palette.primary),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { submitCommand() }),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            KaijuButton(
+                label = "[SEND]",
+                onClick = { submitCommand() },
+                accent = true,
+                enabled = command.trim().isNotEmpty(),
+                horizontalPadding = 8.dp
+            )
+        }
+    }
+}
+
+@Composable
+private fun HerdrTerminalViewport(
+    lines: List<String>,
+    connected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(lines.size) {
+        if (lines.isNotEmpty()) {
+            listState.scrollToItem(lines.lastIndex)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .background(palette.background)
+            .border(width = palette.borderWidthDp.dp, color = palette.border)
+            .padding(8.dp)
+    ) {
+        if (lines.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (connected) {
+                        "SESSION ONLINE // AWAITING OUTPUT"
+                    } else {
+                        "NO OUTPUT // TAP [CONNECT] OR RUN A COMMAND"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(lines) { line ->
+                    Text(
+                        text = line.ifEmpty { " " },
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp
+                        ),
+                        color = palette.primary,
+                        softWrap = true
+                    )
+                }
+            }
+        }
+    }
+}

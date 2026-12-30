@@ -36,6 +36,7 @@ androidx-wear-tiles = { group = "androidx.wear.tiles", name = "tiles", version.r
 androidx-protolayout = { group = "androidx.wear.protolayout", name = "protolayout", version.ref = "protolayout" }
 androidx-protolayout-material = { group = "androidx.wear.protolayout", name = "protolayout-material", version.ref = "protolayout" }
 guava = { group = "com.google.guava", name = "guava", version.ref = "guava" }
+mwiede-jsch = { group = "com.github.mwiede", name = "jsch", version = "0.2.21" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

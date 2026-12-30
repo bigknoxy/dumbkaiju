@@ -70,5 +70,6 @@ dependencies {
     implementation(libs.play.services.wearable)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.mwiede.jsch)
     testImplementation("junit:junit:4.13.2")
 }

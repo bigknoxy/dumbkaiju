@@ -2,6 +2,7 @@ package io.github.bigknoxy.dumbkaiju.ui.screens
 
 import android.app.role.RoleManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -39,7 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import io.github.bigknoxy.dumbkaiju.audio.KaijuRoarSynthesizer
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
+import io.github.bigknoxy.dumbkaiju.data.HerdrAuthMode
 import io.github.bigknoxy.dumbkaiju.data.KaijuBackdropStyle
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
@@ -116,6 +122,10 @@ fun SettingsScreen(
     onAddIntelFeedCustomUrl: (String) -> Unit,
     onRemoveIntelFeedCustomUrl: (String) -> Unit,
     onOpenPluginsHub: () -> Unit,
+    onTogglePluginHerdr: (Boolean) -> Unit,
+    onTogglePluginAsciiShrine: (Boolean) -> Unit,
+    onSaveHerdrConfig: (String, Int, String, HerdrAuthMode, String) -> Unit,
+    onSaveHerdrSecrets: (String?, String?, String?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -132,6 +142,43 @@ fun SettingsScreen(
     var folderNameDraft by remember { mutableStateOf("") }
     var expandedFolderId by remember { mutableStateOf<String?>(null) }
     var folderAppQuery by remember { mutableStateOf("") }
+
+    var herdrHostDraft by remember(settings.herdrHost) { mutableStateOf(settings.herdrHost) }
+    var herdrPortDraft by remember(settings.herdrPort) { mutableStateOf(settings.herdrPort.toString()) }
+    var herdrUsernameDraft by remember(settings.herdrUsername) { mutableStateOf(settings.herdrUsername) }
+    var herdrStartupDraft by remember(settings.herdrStartupCommand) {
+        mutableStateOf(settings.herdrStartupCommand)
+    }
+    var herdrAuthModeDraft by remember(settings.herdrAuthMode) {
+        mutableStateOf(settings.herdrAuthMode)
+    }
+    var herdrPrivateKeyDraft by remember { mutableStateOf("") }
+    var herdrPassphraseDraft by remember { mutableStateOf("") }
+    var herdrPasswordDraft by remember { mutableStateOf("") }
+    var herdrSaveStatus by remember { mutableStateOf<String?>(null) }
+
+    val herdrKeyImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val importedKey = runCatching {
+                context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+            }.getOrNull()
+            if (!importedKey.isNullOrBlank()) {
+                herdrPrivateKeyDraft = importedKey
+                onSaveHerdrSecrets(
+                    importedKey,
+                    herdrPassphraseDraft.takeIf { it.isNotBlank() },
+                    null
+                )
+                herdrSaveStatus = "SSH KEY IMPORTED"
+            } else {
+                herdrSaveStatus = "KEY IMPORT FAILED"
+            }
+        }
+    }
 
     var isPreviewRoaring by remember { mutableStateOf(false) }
     var previewRoarCount by remember { mutableIntStateOf(0) }
@@ -1078,6 +1125,226 @@ fun SettingsScreen(
                             )
                         }
                     }
+
+                    // Kaiju ASCII Art Shrine
+                    KaijuPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "KAIJU ASCII ART SHRINE",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accent
+                            )
+                            ToggleSettingRow(
+                                title = "KAIJU ASCII SHRINE",
+                                subtitle = "Swipe past Herdr Terminal for glowing ASCII Kaiju art",
+                                enabled = settings.pluginAsciiShrineEnabled,
+                                onToggle = { onTogglePluginAsciiShrine(!settings.pluginAsciiShrineEnabled) }
+                            )
+                        }
+                    }
+
+                    // Herdr Terminal (SSH + PTY)
+                    KaijuPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(12.dp)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = "HERDR TERMINAL (SSH)",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accent
+                            )
+                            ToggleSettingRow(
+                                title = "HERDR TERMINAL PAGE",
+                                subtitle = "SSH + PTY PAGE ON HOME SCREEN",
+                                enabled = settings.pluginHerdrTerminalEnabled,
+                                onToggle = { onTogglePluginHerdr(!settings.pluginHerdrTerminalEnabled) }
+                            )
+
+                            HerdrInputField(
+                                label = "HOST / IP",
+                                value = herdrHostDraft,
+                                onValueChange = { herdrHostDraft = it },
+                                placeholder = "192.168.1.50"
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HerdrInputField(
+                                    label = "PORT",
+                                    value = herdrPortDraft,
+                                    onValueChange = { value ->
+                                        herdrPortDraft = value.filter { it.isDigit() }.take(5)
+                                    },
+                                    placeholder = "22",
+                                    keyboardType = KeyboardType.Number,
+                                    modifier = Modifier.weight(0.4f)
+                                )
+                                HerdrInputField(
+                                    label = "USERNAME",
+                                    value = herdrUsernameDraft,
+                                    onValueChange = { herdrUsernameDraft = it },
+                                    placeholder = "root",
+                                    modifier = Modifier.weight(0.6f)
+                                )
+                            }
+
+                            HerdrInputField(
+                                label = "STARTUP CMD (OPTIONAL)",
+                                value = herdrStartupDraft,
+                                onValueChange = { herdrStartupDraft = it },
+                                placeholder = "herdr"
+                            )
+
+                            Text(
+                                text = "AUTH MODE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                KaijuButton(
+                                    label = "[SSH KEY]",
+                                    onClick = { herdrAuthModeDraft = HerdrAuthMode.PRIVATE_KEY },
+                                    filled = herdrAuthModeDraft == HerdrAuthMode.PRIVATE_KEY,
+                                    accent = herdrAuthModeDraft == HerdrAuthMode.PRIVATE_KEY,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                KaijuButton(
+                                    label = "[PASSWORD]",
+                                    onClick = { herdrAuthModeDraft = HerdrAuthMode.PASSWORD },
+                                    filled = herdrAuthModeDraft == HerdrAuthMode.PASSWORD,
+                                    accent = herdrAuthModeDraft == HerdrAuthMode.PASSWORD,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            if (herdrAuthModeDraft == HerdrAuthMode.PRIVATE_KEY) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "PRIVATE KEY (PEM)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                    if (uiState.herdrHasPrivateKey) {
+                                        Text(
+                                            text = "[KEY SAVED]",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.accent
+                                        )
+                                    }
+                                }
+                                KaijuButton(
+                                    label = "[IMPORT KEY FILE]",
+                                    onClick = { herdrKeyImportLauncher.launch(arrayOf("*/*")) },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                HerdrInputField(
+                                    label = "PRIVATE KEY (PEM)",
+                                    value = herdrPrivateKeyDraft,
+                                    onValueChange = { herdrPrivateKeyDraft = it },
+                                    placeholder = "-----BEGIN OPENSSH PRIVATE KEY-----",
+                                    singleLine = false,
+                                    monospace = true
+                                )
+                                HerdrInputField(
+                                    label = "PASSPHRASE (OPTIONAL)",
+                                    value = herdrPassphraseDraft,
+                                    onValueChange = { herdrPassphraseDraft = it },
+                                    placeholder = "KEY PASSPHRASE",
+                                    masked = true
+                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "SSH PASSWORD",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                    if (uiState.herdrHasPassword) {
+                                        Text(
+                                            text = "[PASSWORD SAVED]",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.accent
+                                        )
+                                    }
+                                }
+                                HerdrInputField(
+                                    label = "SSH PASSWORD",
+                                    value = herdrPasswordDraft,
+                                    onValueChange = { herdrPasswordDraft = it },
+                                    placeholder = "********",
+                                    masked = true
+                                )
+                            }
+
+                            KaijuButton(
+                                label = "[SAVE SSH CONFIG]",
+                                onClick = {
+                                    val host = herdrHostDraft.trim()
+                                    if (host.isBlank()) {
+                                        herdrSaveStatus = "HOST / IP REQUIRED"
+                                    } else {
+                                        val port = (herdrPortDraft.toIntOrNull() ?: 22)
+                                            .coerceIn(1, 65535)
+                                        onSaveHerdrConfig(
+                                            host,
+                                            port,
+                                            herdrUsernameDraft.trim().ifBlank { "root" },
+                                            herdrAuthModeDraft,
+                                            herdrStartupDraft.trim()
+                                        )
+                                        if (herdrAuthModeDraft == HerdrAuthMode.PRIVATE_KEY) {
+                                            val key = herdrPrivateKeyDraft.takeIf { it.isNotBlank() }
+                                            val passphrase =
+                                                herdrPassphraseDraft.takeIf { it.isNotBlank() }
+                                            if (key != null || passphrase != null) {
+                                                onSaveHerdrSecrets(key, passphrase, null)
+                                            }
+                                            herdrPrivateKeyDraft = ""
+                                            herdrPassphraseDraft = ""
+                                        } else {
+                                            val password = herdrPasswordDraft.takeIf { it.isNotBlank() }
+                                            if (password != null) {
+                                                onSaveHerdrSecrets(null, null, password)
+                                            }
+                                            herdrPasswordDraft = ""
+                                        }
+                                        herdrSaveStatus = "SSH CONFIG SAVED"
+                                    }
+                                },
+                                filled = true,
+                                accent = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (herdrSaveStatus != null) {
+                                val isError = herdrSaveStatus == "HOST / IP REQUIRED" ||
+                                    herdrSaveStatus == "KEY IMPORT FAILED"
+                                Text(
+                                    text = herdrSaveStatus.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isError) palette.danger else palette.accent
+                                )
+                            }
+                        }
+                    }
                 }
 
                 SettingsTab.SYSTEM -> {
@@ -1427,6 +1694,67 @@ private fun isHoldingHomeRole(context: android.content.Context): Boolean {
     val roleManager = context.getSystemService(RoleManager::class.java) ?: return false
     return roleManager.isRoleAvailable(RoleManager.ROLE_HOME) &&
         roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+}
+
+@Composable
+private fun HerdrInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String = "",
+    singleLine: Boolean = true,
+    masked: Boolean = false,
+    monospace: Boolean = false,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalKaijuPalette.current
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.muted
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = if (singleLine) 0.dp else 64.dp)
+                .background(palette.surfaceElevated)
+                .border(width = palette.borderWidthDp.dp, color = palette.border)
+                .padding(horizontal = 8.dp, vertical = 7.dp)
+        ) {
+            if (value.isEmpty() && placeholder.isNotEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    maxLines = if (singleLine) 1 else 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else 6,
+                textStyle = MaterialTheme.typography.bodySmall.copy(
+                    color = palette.primary,
+                    fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default
+                ),
+                cursorBrush = SolidColor(palette.primary),
+                visualTransformation = if (masked) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
 }
 
 @Composable

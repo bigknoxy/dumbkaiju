@@ -32,6 +32,16 @@ enum class SwipeRightFeedMode {
     GOOGLE_APP
 }
 
+enum class HerdrAuthMode {
+    PRIVATE_KEY,
+    PASSWORD;
+
+    companion object {
+        fun fromName(raw: String?): HerdrAuthMode =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PRIVATE_KEY
+    }
+}
+
 enum class KaijuBackdropStyle {
     RADAR,
     HORIZON_GRID,
@@ -100,7 +110,14 @@ data class LauncherSettings(
     val checklistItemsJson: String = "[]",
     val countdownLabel: String = DEFAULT_COUNTDOWN_LABEL,
     val countdownTargetEpochDay: Long = defaultCountdownTargetEpochDay(),
-    val arcadeHighScore: Int = 0
+    val arcadeHighScore: Int = 0,
+    val pluginHerdrTerminalEnabled: Boolean = true,
+    val pluginAsciiShrineEnabled: Boolean = true,
+    val herdrHost: String = "",
+    val herdrPort: Int = 22,
+    val herdrUsername: String = "root",
+    val herdrAuthMode: HerdrAuthMode = HerdrAuthMode.PRIVATE_KEY,
+    val herdrStartupCommand: String = ""
 ) {
     val checklistItems: List<ChecklistItem>
         get() = parseChecklistItemsJson(checklistItemsJson)
@@ -173,6 +190,13 @@ class LauncherPreferences(private val context: Context) {
         val COUNTDOWN_LABEL = stringPreferencesKey("countdown_label")
         val COUNTDOWN_TARGET_EPOCH_DAY = longPreferencesKey("countdown_target_epoch_day")
         val ARCADE_HIGH_SCORE = intPreferencesKey("arcade_high_score")
+        val PLUGIN_HERDR_TERMINAL_ENABLED = booleanPreferencesKey("plugin_herdr_terminal_enabled")
+        val PLUGIN_ASCII_SHRINE_ENABLED = booleanPreferencesKey("plugin_ascii_shrine_enabled")
+        val HERDR_HOST = stringPreferencesKey("herdr_host")
+        val HERDR_PORT = intPreferencesKey("herdr_port")
+        val HERDR_USERNAME = stringPreferencesKey("herdr_username")
+        val HERDR_AUTH_MODE = stringPreferencesKey("herdr_auth_mode")
+        val HERDR_STARTUP_COMMAND = stringPreferencesKey("herdr_startup_command")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.dataStore.data.map { prefs ->
@@ -190,6 +214,7 @@ class LauncherPreferences(private val context: Context) {
         val rawSwipeRightMode = prefs[Keys.SWIPE_RIGHT_FEED_MODE]
         val swipeRightFeedMode = SwipeRightFeedMode.entries.firstOrNull { it.name == rawSwipeRightMode }
             ?: SwipeRightFeedMode.KAIJU_INTEL
+        val herdrAuthMode = HerdrAuthMode.fromName(prefs[Keys.HERDR_AUTH_MODE])
 
         LauncherSettings(
             themeMode = themeMode,
@@ -234,7 +259,14 @@ class LauncherPreferences(private val context: Context) {
             countdownLabel = prefs[Keys.COUNTDOWN_LABEL] ?: LauncherSettings.DEFAULT_COUNTDOWN_LABEL,
             countdownTargetEpochDay = prefs[Keys.COUNTDOWN_TARGET_EPOCH_DAY]
                 ?: LauncherSettings.defaultCountdownTargetEpochDay(),
-            arcadeHighScore = prefs[Keys.ARCADE_HIGH_SCORE] ?: 0
+            arcadeHighScore = prefs[Keys.ARCADE_HIGH_SCORE] ?: 0,
+            pluginHerdrTerminalEnabled = prefs[Keys.PLUGIN_HERDR_TERMINAL_ENABLED] ?: true,
+            pluginAsciiShrineEnabled = prefs[Keys.PLUGIN_ASCII_SHRINE_ENABLED] ?: true,
+            herdrHost = prefs[Keys.HERDR_HOST] ?: "",
+            herdrPort = (prefs[Keys.HERDR_PORT] ?: 22).coerceIn(1, 65535),
+            herdrUsername = prefs[Keys.HERDR_USERNAME] ?: "root",
+            herdrAuthMode = herdrAuthMode,
+            herdrStartupCommand = prefs[Keys.HERDR_STARTUP_COMMAND] ?: ""
         )
     }
 
@@ -560,6 +592,36 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setPluginArcadeEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.PLUGIN_ARCADE_ENABLED] = enabled }
+    }
+
+    suspend fun setPluginHerdrTerminalEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PLUGIN_HERDR_TERMINAL_ENABLED] = enabled }
+    }
+
+    suspend fun setPluginAsciiShrineEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PLUGIN_ASCII_SHRINE_ENABLED] = enabled }
+    }
+
+    suspend fun setHerdrHost(host: String) {
+        context.dataStore.edit { it[Keys.HERDR_HOST] = host.trim() }
+    }
+
+    suspend fun setHerdrPort(port: Int) {
+        if (port !in 1..65535) return
+        context.dataStore.edit { it[Keys.HERDR_PORT] = port }
+    }
+
+    suspend fun setHerdrUsername(username: String) {
+        val clean = username.trim().ifEmpty { "root" }
+        context.dataStore.edit { it[Keys.HERDR_USERNAME] = clean }
+    }
+
+    suspend fun setHerdrAuthMode(mode: HerdrAuthMode) {
+        context.dataStore.edit { it[Keys.HERDR_AUTH_MODE] = mode.name }
+    }
+
+    suspend fun setHerdrStartupCommand(command: String) {
+        context.dataStore.edit { it[Keys.HERDR_STARTUP_COMMAND] = command.trim() }
     }
 
     suspend fun addChecklistItem(text: String) {
