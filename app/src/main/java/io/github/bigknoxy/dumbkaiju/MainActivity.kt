@@ -317,7 +317,8 @@ private fun DumbKaijuApp(
                         onTogglePluginHerdr = viewModel::setPluginHerdrTerminalEnabled,
                         onTogglePluginAsciiShrine = viewModel::setPluginAsciiShrineEnabled,
                         onSaveHerdrConfig = viewModel::saveHerdrConfig,
-                        onSaveHerdrSecrets = viewModel::saveHerdrSecrets
+                        onSaveHerdrSecrets = viewModel::saveHerdrSecrets,
+                        onGenerateHerdrSshKeyPair = viewModel::generateHerdrSshKeyPair
                     )
                 }
 
