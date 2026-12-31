@@ -173,6 +173,7 @@ fun HomeScreen(
     val deviceStatus by DeviceStatusMonitor.getInstance(context).status.collectAsStateWithLifecycle()
 
     var activeFolderId by remember { mutableStateOf<String?>(null) }
+    var pendingUnpinApp by remember { mutableStateOf<AppInfo?>(null) }
     val installedByPkg = remember(uiState.installedApps) {
         uiState.installedApps.associateBy { it.packageName }
     }
@@ -404,7 +405,7 @@ fun HomeScreen(
                         viewMode = uiState.settings.essentialAppsViewMode,
                         restrictedPackages = uiState.settings.restrictedPackages,
                         onAppClick = onAppClick,
-                        onUnpinEssential = onUnpinEssential,
+                        onUnpinEssential = { app -> pendingUnpinApp = app },
                         onFolderClick = { folderId -> activeFolderId = folderId },
                         pageIndicator = pageIndicator,
                         onPageIndicatorClick = onPageIndicatorClick
@@ -601,6 +602,18 @@ fun HomeScreen(
             onDismiss = { activeFolderId = null }
         )
     }
+
+    val unpinApp = pendingUnpinApp
+    if (unpinApp != null) {
+        UnpinConfirmationDialog(
+            app = unpinApp,
+            onConfirm = {
+                onUnpinEssential(unpinApp.packageName)
+                pendingUnpinApp = null
+            },
+            onDismiss = { pendingUnpinApp = null }
+        )
+    }
 }
 
 @Composable
@@ -609,7 +622,7 @@ private fun EssentialChannelsPanelPage(
     viewMode: EssentialAppsViewMode,
     restrictedPackages: Set<String>,
     onAppClick: (AppInfo) -> Unit,
-    onUnpinEssential: (String) -> Unit,
+    onUnpinEssential: (AppInfo) -> Unit,
     onFolderClick: (String) -> Unit,
     pageIndicator: String? = null,
     onPageIndicatorClick: (() -> Unit)? = null
@@ -717,7 +730,7 @@ private fun EssentialChannelsPanelPage(
                                             isRestricted = isRestricted,
                                             iconColorFilter = iconColorFilter,
                                             onClick = { onAppClick(item.app) },
-                                            onLongClick = { onUnpinEssential(item.app.packageName) },
+                                            onLongClick = { onUnpinEssential(item.app) },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
@@ -777,7 +790,7 @@ private fun EssentialChannelsPanelPage(
                                     app = item.app,
                                     isRestricted = isRestricted,
                                     onClick = { onAppClick(item.app) },
-                                    onLongClick = { onUnpinEssential(item.app.packageName) }
+                                    onLongClick = { onUnpinEssential(item.app) }
                                 )
                             }
                         }
@@ -1214,6 +1227,54 @@ private fun EssentialIconTile(
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.primary
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnpinConfirmationDialog(
+    app: AppInfo,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalKaijuPalette.current
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        KaijuPanel(
+            accentBorder = true,
+            backgroundColor = palette.surfaceElevated,
+            modifier = Modifier.fillMaxWidth(0.9f)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "UNPIN ESSENTIAL APP?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent
+                )
+                Text(
+                    text = "Remove ${app.label.uppercase(Locale.US)} from Essential Channels?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.primary
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    KaijuButton(
+                        label = "[CANCEL]",
+                        onClick = onDismiss
+                    )
+                    KaijuButton(
+                        label = "[UNPIN]",
+                        onClick = onConfirm,
+                        accent = true
+                    )
+                }
             }
         }
     }

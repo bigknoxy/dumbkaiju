@@ -6,10 +6,15 @@ import org.junit.Test
 class SignalStrengthMapperTest {
 
     @Test
-    fun wifiRssiToLevel_unspecifiedOrVeryWeak_mapsToZero() {
-        assertEquals(0, SignalStrengthMapper.wifiRssiToLevel(Int.MIN_VALUE))
-        assertEquals(0, SignalStrengthMapper.wifiRssiToLevel(SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED))
-        assertEquals(0, SignalStrengthMapper.wifiRssiToLevel(-127))
+    fun wifiRssiToLevel_unspecifiedOrUnavailable_mapsToFour() {
+        assertEquals(4, SignalStrengthMapper.wifiRssiToLevel(Int.MIN_VALUE))
+        assertEquals(4, SignalStrengthMapper.wifiRssiToLevel(SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED))
+        assertEquals(4, SignalStrengthMapper.wifiRssiToLevel(-127))
+        assertEquals(4, SignalStrengthMapper.wifiRssiToLevel(0))
+    }
+
+    @Test
+    fun wifiRssiToLevel_veryWeak_mapsToZero() {
         assertEquals(0, SignalStrengthMapper.wifiRssiToLevel(-100))
     }
 

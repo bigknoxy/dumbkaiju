@@ -65,10 +65,19 @@ private fun readWifiSignalLevel(
     context: Context,
     capabilities: NetworkCapabilities
 ): Int {
-    val rssi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    val capabilityRssi = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         capabilities.signalStrength
     } else {
+        SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED
+    }
+    val rssi = if (
+        capabilityRssi == SignalStrengthMapper.SIGNAL_STRENGTH_UNSPECIFIED ||
+        capabilityRssi == NetworkCapabilities.SIGNAL_STRENGTH_UNSPECIFIED ||
+        capabilityRssi <= -127
+    ) {
         readWifiManagerRssi(context)
+    } else {
+        capabilityRssi
     }
     return SignalStrengthMapper.wifiRssiToLevel(rssi)
 }
