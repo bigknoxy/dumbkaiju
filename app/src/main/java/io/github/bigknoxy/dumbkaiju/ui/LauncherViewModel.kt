@@ -150,6 +150,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val herdrConnectionState: StateFlow<HerdrConnectionState> = herdrSshClient.connectionState
     val herdrTerminalLines: StateFlow<List<String>> = herdrSshClient.terminalLines
+    val herdrLastRxEpochMs: StateFlow<Long> = herdrSshClient.lastRxEpochMs
 
     init {
         observeSettings()
@@ -806,6 +807,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun sendHerdrKey(key: TerminalKey) {
         herdrSshClient.sendKey(key)
+    }
+
+    fun resizeHerdrTerminal(cols: Int, rows: Int) {
+        herdrSshClient.resize(cols, rows)
     }
 
     fun clearHerdrTerminal() {

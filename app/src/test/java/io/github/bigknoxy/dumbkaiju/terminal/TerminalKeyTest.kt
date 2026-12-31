@@ -15,6 +15,11 @@ class TerminalKeyTest {
     }
 
     @Test
+    fun enterKey_usesCarriageReturn() {
+        assertArrayEquals(byteArrayOf(0x0D), TerminalKey.ENTER.bytes)
+    }
+
+    @Test
     fun arrowKeys_useAnsiCsiSequences() {
         assertArrayEquals(byteArrayOf(0x1B, '['.code.toByte(), 'A'.code.toByte()), TerminalKey.UP.bytes)
         assertArrayEquals(byteArrayOf(0x1B, '['.code.toByte(), 'B'.code.toByte()), TerminalKey.DOWN.bytes)

@@ -108,6 +108,7 @@ private fun DumbKaijuApp(
     val uiState by viewModel.uiState.collectAsState()
     val herdrConnectionState by viewModel.herdrConnectionState.collectAsState()
     val herdrTerminalLines by viewModel.herdrTerminalLines.collectAsState()
+    val herdrLastRxEpochMs by viewModel.herdrLastRxEpochMs.collectAsState()
     val settings = uiState.settings
     val context = LocalContext.current
 
@@ -236,11 +237,13 @@ private fun DumbKaijuApp(
                         onDeleteChecklistItem = viewModel::deleteChecklistItem,
                         herdrConnectionState = herdrConnectionState,
                         herdrTerminalLines = herdrTerminalLines,
+                        herdrLastRxEpochMs = herdrLastRxEpochMs,
                         onHerdrConnect = viewModel::connectHerdr,
                         onHerdrDisconnect = viewModel::disconnectHerdr,
                         onHerdrSendCommand = viewModel::sendHerdrCommand,
                         onHerdrSendKey = viewModel::sendHerdrKey,
-                        onHerdrClearTerminal = viewModel::clearHerdrTerminal
+                        onHerdrClearTerminal = viewModel::clearHerdrTerminal,
+                        onHerdrResize = viewModel::resizeHerdrTerminal
                     )
                 }
 
