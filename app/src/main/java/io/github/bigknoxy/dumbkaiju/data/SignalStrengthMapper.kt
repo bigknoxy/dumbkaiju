@@ -18,11 +18,16 @@ object SignalStrengthMapper {
     /**
      * Maps a Wi-Fi RSSI reading in dBm to a 0..4 signal level.
      *
-     * <= -100 dBm (or unspecified) -> 0, -99..-80 -> 1, -79..-67 -> 2,
+     * Unspecified / unavailable readings ([SIGNAL_STRENGTH_UNSPECIFIED],
+     * <= -127 dBm, or non-negative values) fall back to 4 bars so a connected
+     * Wi-Fi network never renders as zero bars.
+     *
+     * Valid dBm readings: <= -100 -> 0, -99..-80 -> 1, -79..-67 -> 2,
      * -66..-55 -> 3, >= -54 -> 4.
      */
     fun wifiRssiToLevel(rssiDbm: Int): Int = when {
-        rssiDbm == SIGNAL_STRENGTH_UNSPECIFIED || rssiDbm <= -100 -> 0
+        rssiDbm == SIGNAL_STRENGTH_UNSPECIFIED || rssiDbm <= -127 || rssiDbm >= 0 -> 4
+        rssiDbm <= -100 -> 0
         rssiDbm <= -80 -> 1
         rssiDbm <= -67 -> 2
         rssiDbm <= -55 -> 3
