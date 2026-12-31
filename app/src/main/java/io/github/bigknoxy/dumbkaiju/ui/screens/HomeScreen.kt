@@ -92,6 +92,7 @@ import io.github.bigknoxy.dumbkaiju.data.DeviceStatusMonitor
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
+import io.github.bigknoxy.dumbkaiju.data.sortChecklistItems
 import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
 import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
@@ -134,6 +135,7 @@ fun HomeScreen(
     onAddChecklistItem: (String) -> Unit,
     onToggleChecklistItem: (String) -> Unit,
     onDeleteChecklistItem: (String) -> Unit,
+    onArchiveCompletedChecklistItems: () -> Unit,
     herdrConnectionState: HerdrConnectionState,
     herdrTerminalLines: List<String>,
     herdrLastRxEpochMs: Long,
@@ -416,6 +418,7 @@ fun HomeScreen(
                         onAddItem = onAddChecklistItem,
                         onToggleItem = onToggleChecklistItem,
                         onDeleteItem = onDeleteChecklistItem,
+                        onArchiveCompleted = onArchiveCompletedChecklistItems,
                         pageIndicator = pageIndicator.orEmpty(),
                         onPageIndicatorClick = onPageIndicatorClick ?: {}
                     )
@@ -807,11 +810,14 @@ private fun FieldChecklistPanelPage(
     onAddItem: (String) -> Unit,
     onToggleItem: (String) -> Unit,
     onDeleteItem: (String) -> Unit,
+    onArchiveCompleted: () -> Unit,
     pageIndicator: String,
     onPageIndicatorClick: () -> Unit
 ) {
     val palette = LocalKaijuPalette.current
     var draft by remember { mutableStateOf("") }
+    val sortedItems = remember(items) { sortChecklistItems(items) }
+    val completedCount = remember(items) { items.count { it.done } }
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -825,16 +831,33 @@ private fun FieldChecklistPanelPage(
                 color = palette.accent,
                 maxLines = 1
             )
-            Text(
-                text = pageIndicator,
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = palette.accent,
-                maxLines = 1,
-                modifier = Modifier
-                    .clickable(onClick = onPageIndicatorClick)
-                    .padding(horizontal = 2.dp, vertical = 2.dp)
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (completedCount > 0) {
+                    Text(
+                        text = "[ARCHIVE ($completedCount)]",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = palette.accent,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clickable(onClick = onArchiveCompleted)
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    text = pageIndicator,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.accent,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clickable(onClick = onPageIndicatorClick)
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -886,7 +909,7 @@ private fun FieldChecklistPanelPage(
 
         Spacer(modifier = Modifier.height(6.dp))
 
-        if (items.isEmpty()) {
+        if (sortedItems.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -909,7 +932,7 @@ private fun FieldChecklistPanelPage(
                     .weight(1f),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(items = items, key = { it.id }) { item ->
+                items(items = sortedItems, key = { it.id }) { item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

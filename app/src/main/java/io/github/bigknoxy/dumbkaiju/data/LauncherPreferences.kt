@@ -657,6 +657,12 @@ class LauncherPreferences(private val context: Context) {
         }
     }
 
+    suspend fun setChecklistItems(items: List<ChecklistItem>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CHECKLIST_ITEMS_JSON] = serializeChecklistItemsJson(items)
+        }
+    }
+
     suspend fun setCountdownLabel(label: String) {
         val clean = label.trim().ifEmpty { LauncherSettings.DEFAULT_COUNTDOWN_LABEL }
         context.dataStore.edit { prefs ->
@@ -741,6 +747,9 @@ class LauncherPreferences(private val context: Context) {
         return array.toString()
     }
 }
+
+fun sortChecklistItems(items: List<ChecklistItem>): List<ChecklistItem> =
+    items.filter { !it.done } + items.filter { it.done }
 
 fun parseChecklistItemsJson(raw: String?): List<ChecklistItem> {
     if (raw.isNullOrBlank()) return emptyList()

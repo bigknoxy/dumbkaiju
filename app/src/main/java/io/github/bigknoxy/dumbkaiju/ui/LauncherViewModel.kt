@@ -835,6 +835,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun archiveCompletedChecklistItems() {
+        viewModelScope.launch {
+            val current = _uiState.value.settings.checklistItems
+            val archivedCount = current.count { it.done }
+            if (archivedCount == 0) return@launch
+            val remaining = current.filterNot { it.done }
+            preferences.setChecklistItems(remaining)
+            _uiState.update {
+                it.copy(statusMessage = "ARCHIVED $archivedCount COMPLETED TASK(S)")
+            }
+        }
+    }
+
     fun setCountdownLabel(label: String) {
         viewModelScope.launch {
             preferences.setCountdownLabel(label)
