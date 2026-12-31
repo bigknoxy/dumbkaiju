@@ -136,11 +136,13 @@ fun HomeScreen(
     onDeleteChecklistItem: (String) -> Unit,
     herdrConnectionState: HerdrConnectionState,
     herdrTerminalLines: List<String>,
+    herdrLastRxEpochMs: Long,
     onHerdrConnect: () -> Unit,
     onHerdrDisconnect: () -> Unit,
     onHerdrSendCommand: (String) -> Unit,
     onHerdrSendKey: (TerminalKey) -> Unit,
     onHerdrClearTerminal: () -> Unit,
+    onHerdrResize: (Int, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -421,6 +423,7 @@ fun HomeScreen(
                         settings = uiState.settings,
                         connectionState = herdrConnectionState,
                         terminalLines = herdrTerminalLines,
+                        lastRxEpochMs = herdrLastRxEpochMs,
                         pageIndicator = pageIndicator.orEmpty(),
                         onPageIndicatorClick = onPageIndicatorClick ?: {},
                         onConnect = onHerdrConnect,
@@ -428,6 +431,7 @@ fun HomeScreen(
                         onSendCommand = onHerdrSendCommand,
                         onSendKey = onHerdrSendKey,
                         onClearTerminal = onHerdrClearTerminal,
+                        onResize = onHerdrResize,
                         onOpenSettings = onOpenSettings
                     )
 

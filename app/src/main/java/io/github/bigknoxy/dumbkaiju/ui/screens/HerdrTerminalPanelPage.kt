@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
@@ -48,6 +50,7 @@ import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
 import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.theme.LocalKaijuPalette
+import kotlinx.coroutines.delay
 
 private data class QuickLaunchPill(val label: String, val command: String)
 
@@ -60,6 +63,7 @@ private val QuickLaunchPills = listOf(
 )
 
 private val SpecialKeyBarKeys = listOf(
+    TerminalKey.ENTER,
     TerminalKey.CTRL_C,
     TerminalKey.ESC,
     TerminalKey.TAB,
@@ -81,11 +85,14 @@ fun HerdrTerminalPanelPage(
     onSendKey: (TerminalKey) -> Unit,
     onClearTerminal: () -> Unit,
     onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lastRxEpochMs: Long = 0L,
+    onResize: (Int, Int) -> Unit = { _, _ -> }
 ) {
     val palette = LocalKaijuPalette.current
     var expanded by remember { mutableStateOf(false) }
     val hostConfigured = settings.herdrHost.isNotBlank()
+    val isRxActive = rememberRxActive(lastRxEpochMs)
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -93,6 +100,7 @@ fun HerdrTerminalPanelPage(
     ) {
         HerdrCompactHeader(
             connectionState = connectionState,
+            isRxActive = isRxActive,
             hostConfigured = hostConfigured,
             pageIndicator = pageIndicator,
             onPageIndicatorClick = onPageIndicatorClick,
@@ -115,6 +123,7 @@ fun HerdrTerminalPanelPage(
                 onSendCommand = onSendCommand,
                 onSendKey = onSendKey,
                 onClearTerminal = onClearTerminal,
+                onResize = onResize,
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -146,14 +155,23 @@ fun HerdrTerminalPanelPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "HERDR TERMINAL // EXPANDED",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.accent,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            HerdrGlowDot(active = connectionState is HerdrConnectionState.Connected)
+                            Text(
+                                text = "HERDR TERMINAL // EXPANDED",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        HerdrStatusBadge(
+                            connectionState = connectionState,
+                            isRxActive = isRxActive
                         )
-                        HerdrStatusBadge(connectionState = connectionState)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         val active = connectionState is HerdrConnectionState.Connected ||
@@ -187,6 +205,7 @@ fun HerdrTerminalPanelPage(
                         onSendCommand = onSendCommand,
                         onSendKey = onSendKey,
                         onClearTerminal = onClearTerminal,
+                        onResize = onResize,
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
@@ -200,6 +219,7 @@ fun HerdrTerminalPanelPage(
 @Composable
 private fun HerdrCompactHeader(
     connectionState: HerdrConnectionState,
+    isRxActive: Boolean,
     hostConfigured: Boolean,
     pageIndicator: String,
     onPageIndicatorClick: () -> Unit,
@@ -216,14 +236,23 @@ private fun HerdrCompactHeader(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "HERDR TERMINAL",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                HerdrGlowDot(active = connectionState is HerdrConnectionState.Connected)
+                Text(
+                    text = "HERDR TERMINAL",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            HerdrStatusBadge(
+                connectionState = connectionState,
+                isRxActive = isRxActive
             )
-            HerdrStatusBadge(connectionState = connectionState)
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -255,7 +284,37 @@ private fun HerdrCompactHeader(
 }
 
 @Composable
-private fun HerdrStatusBadge(connectionState: HerdrConnectionState) {
+private fun rememberRxActive(lastRxEpochMs: Long): Boolean {
+    var isRxActive by remember { mutableStateOf(false) }
+    LaunchedEffect(lastRxEpochMs) {
+        if (lastRxEpochMs > 0L) {
+            isRxActive = true
+            delay(RX_ACTIVITY_PILL_MS)
+            isRxActive = false
+        }
+    }
+    return isRxActive
+}
+
+@Composable
+private fun HerdrGlowDot(active: Boolean) {
+    val palette = LocalKaijuPalette.current
+    val color = if (active) palette.accent else palette.muted
+    Text(
+        text = "\u25CF",
+        style = MaterialTheme.typography.labelSmall.copy(
+            shadow = if (active) Shadow(color = color, blurRadius = 8f) else null
+        ),
+        color = color,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun HerdrStatusBadge(
+    connectionState: HerdrConnectionState,
+    isRxActive: Boolean = false
+) {
     val palette = LocalKaijuPalette.current
     val (label, color) = when (connectionState) {
         is HerdrConnectionState.Connected -> "[ONLINE]" to palette.accent
@@ -268,13 +327,42 @@ private fun HerdrStatusBadge(connectionState: HerdrConnectionState) {
         is HerdrConnectionState.Error -> " // ${connectionState.message}"
         else -> ""
     }
-    Text(
-        text = label + detail,
-        style = MaterialTheme.typography.labelSmall,
-        color = color,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color,
+            maxLines = 1
+        )
+        if (connectionState is HerdrConnectionState.Connected) {
+            val rxColor = if (isRxActive) palette.accent else palette.muted
+            Text(
+                text = if (isRxActive) "[RX \u25CF]" else "[IDLE]",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    shadow = if (isRxActive) {
+                        Shadow(color = palette.accent, blurRadius = 10f)
+                    } else {
+                        null
+                    }
+                ),
+                color = rxColor,
+                maxLines = 1
+            )
+        }
+        if (detail.isNotEmpty()) {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }
 
 @Composable
@@ -322,17 +410,17 @@ private fun HerdrSessionBody(
     onSendCommand: (String) -> Unit,
     onSendKey: (TerminalKey) -> Unit,
     onClearTerminal: () -> Unit,
+    onResize: (Int, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
     var command by remember { mutableStateOf("") }
+    val connected = connectionState is HerdrConnectionState.Connected
 
     fun submitCommand() {
-        val trimmed = command.trim()
-        if (trimmed.isNotEmpty()) {
-            onSendCommand(trimmed)
-            command = ""
-        }
+        // Empty input still sends Enter (CR) so prompts can be confirmed.
+        onSendCommand(command.trim())
+        command = ""
     }
 
     Column(
@@ -360,13 +448,24 @@ private fun HerdrSessionBody(
             )
         }
 
-        HerdrTerminalViewport(
-            lines = terminalLines,
-            connected = connectionState is HerdrConnectionState.Connected,
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-        )
+        ) {
+            val cols = (maxWidth.value / 6.8f).toInt().coerceIn(40, 80)
+            val rows = (maxHeight.value / 15f).toInt().coerceIn(16, 48)
+            LaunchedEffect(cols, rows, connected) {
+                if (connected) {
+                    onResize(cols, rows)
+                }
+            }
+            HerdrTerminalViewport(
+                lines = terminalLines,
+                connected = connected,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
 
         Row(
             modifier = Modifier
@@ -389,41 +488,56 @@ private fun HerdrSessionBody(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
+            Row(
                 modifier = Modifier
                     .weight(1f)
                     .background(palette.surfaceElevated)
-                    .border(width = palette.borderWidthDp.dp, color = palette.border)
-                    .padding(horizontal = 8.dp, vertical = 7.dp)
+                    .border(width = 1.dp, color = palette.border)
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (command.isEmpty()) {
-                    Text(
-                        text = "COMMAND...",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                Text(
+                    text = ">",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = palette.accent,
+                    maxLines = 1
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    if (command.isEmpty()) {
+                        Text(
+                            text = "Type command or prompt...",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontFamily = FontFamily.Monospace
+                            ),
+                            color = palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = command,
+                        onValueChange = { command = it },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            color = palette.primary,
+                            fontFamily = FontFamily.Monospace
+                        ),
+                        cursorBrush = SolidColor(palette.accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submitCommand() }),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
-                BasicTextField(
-                    value = command,
-                    onValueChange = { command = it },
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodySmall.copy(
-                        color = palette.primary,
-                        fontFamily = FontFamily.Monospace
-                    ),
-                    cursorBrush = SolidColor(palette.primary),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { submitCommand() }),
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
             KaijuButton(
                 label = "[SEND]",
                 onClick = { submitCommand() },
                 accent = true,
-                enabled = command.trim().isNotEmpty(),
+                filled = true,
                 horizontalPadding = 8.dp
             )
         }
@@ -455,7 +569,7 @@ private fun HerdrTerminalViewport(
     Box(
         modifier = modifier
             .background(palette.background)
-            .border(width = palette.borderWidthDp.dp, color = palette.border)
+            .border(width = 1.dp, color = palette.border)
             .padding(8.dp)
     ) {
         if (lines.isEmpty()) {
@@ -485,7 +599,7 @@ private fun HerdrTerminalViewport(
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
-                            lineHeight = 14.sp
+                            lineHeight = 14.5.sp
                         ),
                         color = palette.primary,
                         softWrap = true
@@ -495,3 +609,5 @@ private fun HerdrTerminalViewport(
         }
     }
 }
+
+private const val RX_ACTIVITY_PILL_MS = 1600L

@@ -43,11 +43,14 @@ class HerdrSshClient {
     private val _terminalLines = MutableStateFlow<List<String>>(emptyList())
     val terminalLines: StateFlow<List<String>> = _terminalLines.asStateFlow()
 
+    private val _lastRxEpochMs = MutableStateFlow(0L)
+    val lastRxEpochMs: StateFlow<Long> = _lastRxEpochMs.asStateFlow()
+
     @Volatile
     private var session: Session? = null
 
     @Volatile
-    private var channel: ChannelShell? = null
+    private var channelShell: ChannelShell? = null
 
     private var connectJob: Job? = null
     private var readerJob: Job? = null
@@ -96,11 +99,11 @@ class HerdrSshClient {
 
                 val newChannel = newSession.openChannel("shell") as ChannelShell
                 newChannel.setPtyType("xterm-256color")
-                newChannel.setPtySize(80, 24, 0, 0)
+                newChannel.setPtySize(52, 28, 0, 0)
                 newChannel.connect(CONNECT_TIMEOUT_MS)
 
                 session = newSession
-                channel = newChannel
+                channelShell = newChannel
 
                 val reader = InputStreamReader(newChannel.inputStream, Charsets.UTF_8)
                 readerJob = scope.launch { readLoop(reader) }
@@ -124,7 +127,22 @@ class HerdrSshClient {
     }
 
     fun sendCommand(cmd: String) {
-        sendRaw(cmd + "\n")
+        // Send CR (\r) so raw-mode TUIs submit the prompt.
+        sendRaw(cmd + "\r")
+    }
+
+    fun resize(cols: Int, rows: Int) {
+        if (_connectionState.value !is HerdrConnectionState.Connected) return
+        scope.launch {
+            runCatching {
+                channelShell?.setPtySize(
+                    cols.coerceIn(36, 120),
+                    rows.coerceIn(12, 60),
+                    0,
+                    0
+                )
+            }
+        }
     }
 
     fun sendRaw(text: String) {
@@ -171,6 +189,7 @@ class HerdrSshClient {
                 if (count < 0) break
                 if (count > 0) {
                     val chunk = String(charBuffer, 0, count)
+                    _lastRxEpochMs.value = System.currentTimeMillis()
                     synchronized(bufferLock) {
                         ansiBuffer.append(chunk)
                         _terminalLines.value = ansiBuffer.lines()
@@ -201,7 +220,7 @@ class HerdrSshClient {
 
     private fun writeBytes(bytes: ByteArray) {
         synchronized(writeLock) {
-            val activeChannel = channel ?: return
+            val activeChannel = channelShell ?: return
             val output = activeChannel.outputStream
             output.write(bytes)
             output.flush()
@@ -209,8 +228,8 @@ class HerdrSshClient {
     }
 
     private fun closeResources() {
-        runCatching { channel?.disconnect() }
-        channel = null
+        runCatching { channelShell?.disconnect() }
+        channelShell = null
         runCatching { session?.disconnect() }
         session = null
     }
