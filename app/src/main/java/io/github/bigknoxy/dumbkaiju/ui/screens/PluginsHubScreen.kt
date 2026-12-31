@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.bigknoxy.dumbkaiju.data.ChecklistItem
 import io.github.bigknoxy.dumbkaiju.data.CountdownMath
+import io.github.bigknoxy.dumbkaiju.data.sortChecklistItems
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
@@ -73,6 +74,7 @@ fun PluginsHubScreen(
     onAddChecklistItem: (String) -> Unit,
     onToggleChecklistItem: (String) -> Unit,
     onDeleteChecklistItem: (String) -> Unit,
+    onArchiveCompletedChecklistItems: () -> Unit,
     onSaveCountdownLabel: (String) -> Unit,
     onUpdateCountdown: (String, Long) -> Unit,
     onShiftCountdownDays: (Long) -> Unit,
@@ -196,7 +198,8 @@ fun PluginsHubScreen(
                     items = settings.checklistItems,
                     onAddItem = onAddChecklistItem,
                     onToggleItem = onToggleChecklistItem,
-                    onDeleteItem = onDeleteChecklistItem
+                    onDeleteItem = onDeleteChecklistItem,
+                    onArchiveCompleted = onArchiveCompletedChecklistItems
                 )
 
                 PluginHubTab.COUNTDOWN -> TMinusCountdownPlugin(
@@ -234,11 +237,13 @@ private fun FieldChecklistPlugin(
     items: List<ChecklistItem>,
     onAddItem: (String) -> Unit,
     onToggleItem: (String) -> Unit,
-    onDeleteItem: (String) -> Unit
+    onDeleteItem: (String) -> Unit,
+    onArchiveCompleted: () -> Unit
 ) {
     val palette = LocalKaijuPalette.current
     var draft by remember { mutableStateOf("") }
-    val doneCount = remember(items) { items.count { it.done } }
+    val sortedItems = remember(items) { sortChecklistItems(items) }
+    val completedCount = remember(items) { items.count { it.done } }
 
     KaijuPanel(
         modifier = Modifier.fillMaxSize(),
@@ -258,11 +263,28 @@ private fun FieldChecklistPlugin(
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.accent
                 )
-                Text(
-                    text = "$doneCount/${items.size} COMPLETE",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.muted
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (completedCount > 0) {
+                        Text(
+                            text = "[ARCHIVE ($completedCount)]",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clickable(onClick = onArchiveCompleted)
+                                .padding(horizontal = 2.dp, vertical = 2.dp)
+                        )
+                    }
+                    Text(
+                        text = "$completedCount/${items.size} COMPLETE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                }
             }
 
             Row(
@@ -309,7 +331,7 @@ private fun FieldChecklistPlugin(
                 )
             }
 
-            if (items.isEmpty()) {
+            if (sortedItems.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -330,7 +352,7 @@ private fun FieldChecklistPlugin(
                         .weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items(items = items, key = { it.id }) { item ->
+                    items(items = sortedItems, key = { it.id }) { item ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
