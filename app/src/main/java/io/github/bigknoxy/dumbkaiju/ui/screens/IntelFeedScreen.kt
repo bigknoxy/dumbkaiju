@@ -333,6 +333,7 @@ private fun IntelFeedCard(
 ) {
     val palette = LocalKaijuPalette.current
     val imageUrl = item.imageUrl
+    var expanded by remember(item.link, item.title) { mutableStateOf(false) }
     var bannerBitmap by remember(imageUrl) {
         mutableStateOf<ImageBitmap?>(imageUrl?.let { FeedImageCache.getCached(it) })
     }
@@ -400,12 +401,45 @@ private fun IntelFeedCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Text(
-                    text = "[OPEN ARTICLE \u25B8]",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.muted,
-                    maxLines = 1
-                )
+                if (expanded && item.summary.isNotBlank()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(palette.border)
+                    )
+                    Text(
+                        text = item.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.primary.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "[OPEN ARTICLE \u25B8]",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted,
+                        maxLines = 1
+                    )
+                    if (item.summary.isNotBlank()) {
+                        Text(
+                            text = if (expanded) "[\u25B4 HIDE]" else "[\u25BE SUMMARY]",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.accent,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clickable { expanded = !expanded }
+                                .padding(start = 8.dp)
+                        )
+                    }
+                }
             }
         }
     }
