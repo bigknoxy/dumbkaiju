@@ -593,6 +593,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setIntelFeedGroupByCategory(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setIntelFeedGroupByCategory(enabled)
+        }
+    }
+
     private fun updateIntelFeedConfig(mutation: suspend () -> Unit) {
         viewModelScope.launch {
             mutation()

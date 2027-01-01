@@ -94,6 +94,7 @@ data class LauncherSettings(
     val intelFeedTopics: Set<String> = DEFAULT_INTEL_TOPICS,
     val intelFeedKeywords: List<String> = emptyList(),
     val intelFeedCustomUrls: List<String> = emptyList(),
+    val intelFeedGroupByCategory: Boolean = true,
     val lastUpdateCheckMs: Long = 0L,
     val latestAvailableVersion: String = "",
     val latestApkUrl: String = "",
@@ -173,6 +174,7 @@ class LauncherPreferences(private val context: Context) {
         val INTEL_FEED_TOPICS = stringSetPreferencesKey("intel_feed_topics")
         val INTEL_FEED_KEYWORDS = stringPreferencesKey("intel_feed_keywords")
         val INTEL_FEED_CUSTOM_URLS = stringPreferencesKey("intel_feed_custom_urls")
+        val INTEL_FEED_GROUP_BY_CATEGORY = booleanPreferencesKey("intel_feed_group_by_category")
         val LAST_UPDATE_CHECK_MS = longPreferencesKey("last_update_check_ms")
         val LATEST_AVAILABLE_VERSION = stringPreferencesKey("latest_available_version")
         val LATEST_APK_URL = stringPreferencesKey("latest_apk_url")
@@ -242,6 +244,7 @@ class LauncherPreferences(private val context: Context) {
             intelFeedTopics = prefs[Keys.INTEL_FEED_TOPICS] ?: LauncherSettings.DEFAULT_INTEL_TOPICS,
             intelFeedKeywords = parseStringListJson(prefs[Keys.INTEL_FEED_KEYWORDS]),
             intelFeedCustomUrls = parseStringListJson(prefs[Keys.INTEL_FEED_CUSTOM_URLS]),
+            intelFeedGroupByCategory = prefs[Keys.INTEL_FEED_GROUP_BY_CATEGORY] ?: true,
             lastUpdateCheckMs = prefs[Keys.LAST_UPDATE_CHECK_MS] ?: 0L,
             latestAvailableVersion = prefs[Keys.LATEST_AVAILABLE_VERSION] ?: "",
             latestApkUrl = prefs[Keys.LATEST_APK_URL] ?: "",
@@ -539,6 +542,12 @@ class LauncherPreferences(private val context: Context) {
             val updated = parseStringListJson(prefs[Keys.INTEL_FEED_CUSTOM_URLS])
                 .filterNot { it == trimmed }
             prefs[Keys.INTEL_FEED_CUSTOM_URLS] = serializeStringListJson(updated)
+        }
+    }
+
+    suspend fun setIntelFeedGroupByCategory(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.INTEL_FEED_GROUP_BY_CATEGORY] = enabled
         }
     }
 

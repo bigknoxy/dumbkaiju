@@ -95,8 +95,47 @@ private val HTML_ENTITY_REGEX = Regex(
     RegexOption.IGNORE_CASE
 )
 private val TITLE_DATE_SUFFIX_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+private val MARKDOWN_SOURCE_LINK_REGEX = Regex(
+    """Source:\s*\[[^\]]*\]\([^)]*\)""",
+    RegexOption.IGNORE_CASE
+)
+private val MARKDOWN_LINK_REGEX = Regex("""\[([^\]]+)\]\(https?://[^)]+\)""")
+private val RAW_URL_REGEX = Regex("""https?://\S+""", RegexOption.IGNORE_CASE)
+private val DATE_PREFIX_REGEX = Regex(
+    """Date:\s*\d{4}[-/ ]\d{2}[-/ ]\d{2}""",
+    RegexOption.IGNORE_CASE
+)
+private val TAGS_PREFIX_REGEX = Regex(
+    """Tags:\s*(?:[a-z0-9_-]+(?:,\s*|\s+))*?[a-z0-9_-]+(?:\s+|$)(?=(?:[A-Z][A-Za-z]*:|arXiv:|[A-Z][A-Za-z]*\s+[a-z])|$)"""
+)
+private const val MIN_SUMMARY_LENGTH = 12
 
-fun cleanHtmlSummary(raw: String, maxChars: Int = 600): String {
+private fun normalizeTitleKey(text: String): String =
+    text.filter { it.isLetterOrDigit() }.lowercase(Locale.US)
+
+private fun stripDuplicatedLeadingTitle(text: String, title: String): String {
+    val normalizedTitle = normalizeTitleKey(title)
+    if (normalizedTitle.isEmpty() || text.isEmpty()) return text
+    val normalizedPrefix = StringBuilder(normalizedTitle.length)
+    var cutIndex = -1
+    for (index in text.indices) {
+        val ch = text[index]
+        if (ch.isLetterOrDigit()) {
+            normalizedPrefix.append(ch.lowercaseChar())
+            if (normalizedPrefix.length == normalizedTitle.length) {
+                if (normalizedPrefix.toString() == normalizedTitle) {
+                    cutIndex = index + 1
+                }
+                break
+            }
+        }
+    }
+    if (cutIndex < 0) return text
+    val remainder = text.substring(cutIndex).trimStart { it.isWhitespace() || it in "-:|/\u2022\u00b7" }
+    return remainder
+}
+
+fun cleanHtmlSummary(raw: String, title: String = "", maxChars: Int = 600): String {
     if (raw.isBlank() || maxChars <= 0) return ""
     val stripped = raw.replace(HTML_TAG_REGEX, " ")
     val decoded = HTML_ENTITY_REGEX.replace(stripped) { match ->
@@ -110,8 +149,31 @@ fun cleanHtmlSummary(raw: String, maxChars: Int = 600): String {
             else -> match.value
         }
     }
-    val collapsed = decoded.replace(HTML_WHITESPACE_REGEX, " ").trim()
-    return if (collapsed.length > maxChars) collapsed.take(maxChars).trimEnd() else collapsed
+    var cleaned = decoded
+        .replace(MARKDOWN_SOURCE_LINK_REGEX, " ")
+        .replace(MARKDOWN_LINK_REGEX, "$1")
+        .replace(RAW_URL_REGEX, " ")
+        .replace(DATE_PREFIX_REGEX, " ")
+        .replace(TAGS_PREFIX_REGEX, " ")
+    if (title.isNotBlank()) {
+        cleaned = stripDuplicatedLeadingTitle(cleaned, title)
+    }
+    cleaned = cleaned.replace(HTML_WHITESPACE_REGEX, " ").trim()
+    if (cleaned.length < MIN_SUMMARY_LENGTH || cleaned.none { it.isLetterOrDigit() }) {
+        return ""
+    }
+    return if (cleaned.length > maxChars) cleaned.take(maxChars).trimEnd() else cleaned
+}
+
+fun groupFeedItemsByCategory(
+    items: List<IntelFeedItem>
+): List<Pair<String, List<IntelFeedItem>>> {
+    val grouped = LinkedHashMap<String, MutableList<IntelFeedItem>>()
+    items.forEach { item ->
+        val category = item.category.trim().uppercase(Locale.US).ifBlank { "GENERAL" }
+        grouped.getOrPut(category) { ArrayList() }.add(item)
+    }
+    return grouped.map { (category, groupItems) -> category to groupItems.toList() }
 }
 
 sealed interface IntelFeedUiState {
@@ -591,7 +653,7 @@ class IntelFeedRepository {
             link = trimmedLink,
             pubDate = formatPubDate(rawPubDate.trim()),
             imageUrl = imageUrl,
-            summary = cleanHtmlSummary(rawSummary),
+            summary = cleanHtmlSummary(rawSummary, title = title),
             category = cleanedCategory
         )
     }
