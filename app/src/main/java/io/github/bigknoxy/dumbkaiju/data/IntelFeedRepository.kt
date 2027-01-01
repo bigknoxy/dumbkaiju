@@ -83,8 +83,36 @@ data class IntelFeedItem(
     val source: String,
     val link: String,
     val pubDate: String,
-    val imageUrl: String? = null
+    val imageUrl: String? = null,
+    val summary: String = "",
+    val category: String = ""
 )
+
+private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
+private val HTML_WHITESPACE_REGEX = Regex("""\s+""")
+private val HTML_ENTITY_REGEX = Regex(
+    """&(amp|lt|gt|quot|apos|#39|nbsp);""",
+    RegexOption.IGNORE_CASE
+)
+private val TITLE_DATE_SUFFIX_REGEX = Regex("""^\d{4}-\d{2}-\d{2}$""")
+
+fun cleanHtmlSummary(raw: String, maxChars: Int = 600): String {
+    if (raw.isBlank() || maxChars <= 0) return ""
+    val stripped = raw.replace(HTML_TAG_REGEX, " ")
+    val decoded = HTML_ENTITY_REGEX.replace(stripped) { match ->
+        when (match.groupValues[1].lowercase(Locale.US)) {
+            "amp" -> "&"
+            "lt" -> "<"
+            "gt" -> ">"
+            "quot" -> "\""
+            "apos", "#39" -> "'"
+            "nbsp" -> " "
+            else -> match.value
+        }
+    }
+    val collapsed = decoded.replace(HTML_WHITESPACE_REGEX, " ").trim()
+    return if (collapsed.length > maxChars) collapsed.take(maxChars).trimEnd() else collapsed
+}
 
 sealed interface IntelFeedUiState {
     data object Loading : IntelFeedUiState
@@ -350,11 +378,16 @@ class IntelFeedRepository {
 
         val items = ArrayList<IntelFeedItem>(MAX_ITEMS_PER_FEED)
         var insideItem = false
+        var capturingChannelTitle = false
+        var categoryLocked = false
         var currentTag: String? = null
+        val channelTitleBuilder = StringBuilder()
         val titleBuilder = StringBuilder()
         val linkBuilder = StringBuilder()
         val pubDateBuilder = StringBuilder()
         val sourceBuilder = StringBuilder()
+        val creatorBuilder = StringBuilder()
+        val categoryBuilder = StringBuilder()
         val descriptionBuilder = StringBuilder()
         val contentEncodedBuilder = StringBuilder()
         var itemImageUrl: String? = null
@@ -366,10 +399,14 @@ class IntelFeedRepository {
                     val name = parser.name
                     if (name.equals("item", ignoreCase = true)) {
                         insideItem = true
+                        capturingChannelTitle = false
                         titleBuilder.clear()
                         linkBuilder.clear()
                         pubDateBuilder.clear()
                         sourceBuilder.clear()
+                        creatorBuilder.clear()
+                        categoryBuilder.clear()
+                        categoryLocked = false
                         descriptionBuilder.clear()
                         contentEncodedBuilder.clear()
                         itemImageUrl = null
@@ -379,6 +416,8 @@ class IntelFeedRepository {
                         if (itemImageUrl == null) {
                             itemImageUrl = extractMediaImageUrl(parser, name)
                         }
+                    } else if (name.equals("title", ignoreCase = true) && channelTitleBuilder.isEmpty()) {
+                        capturingChannelTitle = true
                     }
                 }
 
@@ -390,9 +429,19 @@ class IntelFeedRepository {
                             currentTag.equals("link", ignoreCase = true) -> linkBuilder.append(text)
                             currentTag.equals("pubDate", ignoreCase = true) -> pubDateBuilder.append(text)
                             currentTag.equals("source", ignoreCase = true) -> sourceBuilder.append(text)
+                            currentTag.equals("creator", ignoreCase = true) ||
+                                currentTag.equals("dc:creator", ignoreCase = true) ->
+                                creatorBuilder.append(text)
+                            currentTag.equals("category", ignoreCase = true) -> {
+                                if (!categoryLocked) categoryBuilder.append(text)
+                            }
                             currentTag.equals("description", ignoreCase = true) -> descriptionBuilder.append(text)
-                            currentTag.equals("content:encoded", ignoreCase = true) -> contentEncodedBuilder.append(text)
+                            currentTag.equals("content:encoded", ignoreCase = true) ||
+                                currentTag.equals("encoded", ignoreCase = true) ->
+                                contentEncodedBuilder.append(text)
                         }
+                    } else if (capturingChannelTitle) {
+                        channelTitleBuilder.append(parser.text ?: "")
                     }
                 }
 
@@ -402,6 +451,9 @@ class IntelFeedRepository {
                         val resolvedImageUrl = itemImageUrl
                             ?: extractImageUrlFromHtml(contentEncodedBuilder.toString())
                             ?: extractImageUrlFromHtml(descriptionBuilder.toString())
+                        val rawSummary = descriptionBuilder.toString().ifBlank {
+                            contentEncodedBuilder.toString()
+                        }
 
                         buildCleanItem(
                             rawTitle = titleBuilder.toString(),
@@ -409,6 +461,10 @@ class IntelFeedRepository {
                             rawLink = linkBuilder.toString(),
                             rawPubDate = pubDateBuilder.toString(),
                             imageUrl = resolvedImageUrl,
+                            rawCreator = creatorBuilder.toString(),
+                            rawCategory = categoryBuilder.toString(),
+                            channelTitle = channelTitleBuilder.toString(),
+                            rawSummary = rawSummary,
                             defaultSource = defaultSource
                         )?.let { item ->
                             items.add(item)
@@ -418,8 +474,17 @@ class IntelFeedRepository {
                         }
                         insideItem = false
                         currentTag = null
-                    } else if (insideItem && name.equals(currentTag, ignoreCase = true)) {
-                        currentTag = null
+                    } else if (insideItem) {
+                        if (name.equals("category", ignoreCase = true) &&
+                            categoryBuilder.isNotBlank()
+                        ) {
+                            categoryLocked = true
+                        }
+                        if (name.equals(currentTag, ignoreCase = true)) {
+                            currentTag = null
+                        }
+                    } else if (capturingChannelTitle && name.equals("title", ignoreCase = true)) {
+                        capturingChannelTitle = false
                     }
                 }
             }
@@ -483,35 +548,51 @@ class IntelFeedRepository {
         rawLink: String,
         rawPubDate: String,
         imageUrl: String?,
+        rawCreator: String,
+        rawCategory: String,
+        channelTitle: String,
+        rawSummary: String,
         defaultSource: String
     ): IntelFeedItem? {
         val trimmedTitle = rawTitle.trim()
         val trimmedLink = rawLink.trim()
         if (trimmedTitle.isEmpty() || trimmedLink.isEmpty()) return null
 
-        var source = rawSource.trim()
         var title = trimmedTitle
-        if (source.isNotEmpty()) {
-            val suffix = " - $source"
-            if (title.endsWith(suffix, ignoreCase = true) && title.length > suffix.length) {
-                title = title.dropLast(suffix.length).trim()
-            }
-        } else {
-            val sepIndex = title.lastIndexOf(" - ")
-            if (sepIndex > 0 && sepIndex < title.length - 3) {
-                source = title.substring(sepIndex + 3).trim()
-                title = title.substring(0, sepIndex).trim()
-            } else {
-                source = defaultSource
+        var titleSuffixSource = ""
+        val sepIndex = title.lastIndexOf(" - ")
+        if (sepIndex > 0 && sepIndex < title.length - 3) {
+            val suffix = title.substring(sepIndex + 3).trim()
+            if (suffix.isNotEmpty() && !TITLE_DATE_SUFFIX_REGEX.matches(suffix)) {
+                titleSuffixSource = suffix
+                title = title.substring(0, sepIndex).trim().ifEmpty { trimmedTitle }
             }
         }
 
+        val resolvedSource = rawSource.trim()
+            .ifEmpty { titleSuffixSource }
+            .ifEmpty { rawCreator.trim() }
+            .ifEmpty { rawCategory.trim() }
+            .ifEmpty { channelTitle.trim() }
+            .ifEmpty { defaultSource }
+            .replace(HTML_WHITESPACE_REGEX, " ")
+            .trim()
+            .uppercase(Locale.US)
+            .ifEmpty { defaultSource.uppercase(Locale.US) }
+
+        val cleanedCategory = rawCategory
+            .replace(HTML_WHITESPACE_REGEX, " ")
+            .trim()
+            .uppercase(Locale.US)
+
         return IntelFeedItem(
             title = title,
-            source = source.ifEmpty { defaultSource },
+            source = resolvedSource,
             link = trimmedLink,
             pubDate = formatPubDate(rawPubDate.trim()),
-            imageUrl = imageUrl
+            imageUrl = imageUrl,
+            summary = cleanHtmlSummary(rawSummary),
+            category = cleanedCategory
         )
     }
 
@@ -544,8 +625,8 @@ class IntelFeedRepository {
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 15_000
         private const val MAX_FEED_URLS = 6
-        private const val MAX_ITEMS = 20
-        private const val MAX_ITEMS_PER_FEED = 20
+        private const val MAX_ITEMS = 100
+        private const val MAX_ITEMS_PER_FEED = 100
         private const val USER_AGENT = "DumbKaiju-Android"
         private const val DEFAULT_SOURCE = "WIRE"
         private const val BBC_SOURCE = "BBC WORLD"
