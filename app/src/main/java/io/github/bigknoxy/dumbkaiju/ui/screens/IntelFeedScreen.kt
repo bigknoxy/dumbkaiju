@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import io.github.bigknoxy.dumbkaiju.data.FeedImageCache
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedItem
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
+import io.github.bigknoxy.dumbkaiju.data.groupFeedItemsByCategory
 import io.github.bigknoxy.dumbkaiju.ui.components.IntelFeedConfigSection
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuButton
 import io.github.bigknoxy.dumbkaiju.ui.components.KaijuPanel
@@ -68,7 +69,9 @@ fun IntelFeedScreen(
     selectedTopics: Set<String>,
     keywords: List<String>,
     customUrls: List<String>,
+    groupByCategory: Boolean = true,
     onToggleTopic: (String) -> Unit,
+    onToggleGroupByCategory: (Boolean) -> Unit = {},
     onAddKeyword: (String) -> Unit,
     onRemoveKeyword: (String) -> Unit,
     onAddCustomUrl: (String) -> Unit,
@@ -217,6 +220,24 @@ fun IntelFeedScreen(
                             horizontalPadding = 8.dp
                         )
                     }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "GROUP BY CATEGORY",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                        KaijuButton(
+                            label = if (groupByCategory) "[ON]" else "[OFF]",
+                            onClick = { onToggleGroupByCategory(!groupByCategory) },
+                            filled = groupByCategory,
+                            accent = groupByCategory,
+                            horizontalPadding = 8.dp
+                        )
+                    }
                     IntelFeedConfigSection(
                         selectedTopics = selectedTopics,
                         keywords = keywords,
@@ -303,23 +324,76 @@ fun IntelFeedScreen(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            itemsIndexed(
-                                items = intelFeedState.items,
-                                key = { index, item -> "${index}_${item.link}" }
-                            ) { index, item ->
-                                IntelFeedCard(
-                                    index = index,
-                                    item = item,
-                                    themeMode = themeMode,
-                                    retroColorFilter = retroColorFilter,
-                                    onClick = { openArticleUrl(context, item.link) }
-                                )
+                            if (groupByCategory) {
+                                var runningIndex = 0
+                                groupFeedItemsByCategory(intelFeedState.items).forEach { (category, groupItems) ->
+                                    val baseIndex = runningIndex
+                                    runningIndex += groupItems.size
+                                    item(key = "category_$category") {
+                                        CategorySectionHeader(
+                                            category = category,
+                                            count = groupItems.size
+                                        )
+                                    }
+                                    itemsIndexed(
+                                        items = groupItems,
+                                        key = { index, item -> "${baseIndex + index}_${item.link}" }
+                                    ) { index, item ->
+                                        IntelFeedCard(
+                                            index = baseIndex + index,
+                                            item = item,
+                                            themeMode = themeMode,
+                                            retroColorFilter = retroColorFilter,
+                                            onClick = { openArticleUrl(context, item.link) }
+                                        )
+                                    }
+                                }
+                            } else {
+                                itemsIndexed(
+                                    items = intelFeedState.items,
+                                    key = { index, item -> "${index}_${item.link}" }
+                                ) { index, item ->
+                                    IntelFeedCard(
+                                        index = index,
+                                        item = item,
+                                        themeMode = themeMode,
+                                        retroColorFilter = retroColorFilter,
+                                        onClick = { openArticleUrl(context, item.link) }
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CategorySectionHeader(
+    category: String,
+    count: Int
+) {
+    val palette = LocalKaijuPalette.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = "// $category ($count)",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = palette.accent
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(palette.border)
+        )
     }
 }
 
