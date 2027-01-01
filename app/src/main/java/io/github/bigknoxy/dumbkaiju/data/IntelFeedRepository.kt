@@ -271,12 +271,16 @@ class IntelFeedRepository {
     private fun fetchFeed(url: String, defaultSource: String): FeedFetchResult {
         var connection: HttpURLConnection? = null
         return try {
-            connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            val (cleanUrl, authHeader) = parseUrlWithBasicAuth(url)
+            connection = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", USER_AGENT)
+                if (authHeader != null) {
+                    setRequestProperty("Authorization", authHeader)
+                }
             }
 
             val code = connection.responseCode
@@ -569,5 +573,31 @@ class IntelFeedRepository {
             "EEE, dd MMM yyyy HH:mm:ss Z",
             "dd MMM yyyy HH:mm:ss zzz"
         )
+    }
+}
+
+internal fun parseUrlWithBasicAuth(rawUrl: String): Pair<String, String?> {
+    return try {
+        val uri = URI(rawUrl)
+        val rawUserInfo = uri.rawUserInfo
+        if (rawUserInfo.isNullOrBlank()) {
+            rawUrl to null
+        } else {
+            val decoded = java.net.URLDecoder.decode(rawUserInfo, "UTF-8")
+            val encoded = java.util.Base64.getEncoder()
+                .encodeToString(decoded.toByteArray(Charsets.UTF_8))
+            val cleanUri = URI(
+                uri.scheme,
+                null,
+                uri.host,
+                uri.port,
+                uri.rawPath,
+                uri.rawQuery,
+                uri.rawFragment
+            )
+            cleanUri.toASCIIString() to "Basic $encoded"
+        }
+    } catch (_: Exception) {
+        rawUrl to null
     }
 }
