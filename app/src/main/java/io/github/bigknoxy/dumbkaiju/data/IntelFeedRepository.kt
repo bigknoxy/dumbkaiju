@@ -541,8 +541,8 @@ class IntelFeedRepository {
 
     companion object {
         private const val CACHE_TTL_MS = 30L * 60L * 1000L
-        private const val CONNECT_TIMEOUT_MS = 4_500
-        private const val READ_TIMEOUT_MS = 4_500
+        private const val CONNECT_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 15_000
         private const val MAX_FEED_URLS = 6
         private const val MAX_ITEMS = 20
         private const val MAX_ITEMS_PER_FEED = 20
