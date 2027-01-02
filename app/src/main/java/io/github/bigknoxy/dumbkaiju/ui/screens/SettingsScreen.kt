@@ -59,6 +59,7 @@ import io.github.bigknoxy.dumbkaiju.data.HerdrAuthMode
 import io.github.bigknoxy.dumbkaiju.data.KaijuBackdropStyle
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
+import io.github.bigknoxy.dumbkaiju.media.isNotificationListenerEnabled
 import io.github.bigknoxy.dumbkaiju.terminal.HerdrKeyGenerator
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
 import io.github.bigknoxy.dumbkaiju.ui.components.IntelFeedConfigSection
@@ -890,6 +891,24 @@ fun SettingsScreen(
                                 accent = autoSelected,
                                 modifier = Modifier.fillMaxWidth()
                             )
+                            if (!isNotificationListenerEnabled(context)) {
+                                Text(
+                                    text = "TRACK INFO ACCESS: NOT GRANTED",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                                KaijuButton(
+                                    label = "[GRANT TRACK INFO]",
+                                    onClick = {
+                                        runCatching {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                             if (uiState.musicApps.isEmpty()) {
                                 Text(
                                     text = "NO AUDIO APPS DETECTED ON DEVICE",

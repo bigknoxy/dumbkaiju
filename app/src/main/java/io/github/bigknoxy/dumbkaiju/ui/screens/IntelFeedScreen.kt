@@ -78,6 +78,7 @@ fun IntelFeedScreen(
     onRemoveCustomUrl: (String) -> Unit,
     onNavigateHome: () -> Unit,
     onRefresh: () -> Unit,
+    statusMessage: String? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalKaijuPalette.current
@@ -186,6 +187,16 @@ fun IntelFeedScreen(
                             horizontalPadding = 8.dp
                         )
                     }
+                }
+
+                if (statusMessage != null) {
+                    Text(
+                        text = "> $statusMessage",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

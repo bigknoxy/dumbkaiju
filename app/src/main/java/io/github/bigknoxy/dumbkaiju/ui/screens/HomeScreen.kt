@@ -93,6 +93,9 @@ import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.LauncherSettings
 import io.github.bigknoxy.dumbkaiju.data.SwipeRightFeedMode
 import io.github.bigknoxy.dumbkaiju.data.sortChecklistItems
+import io.github.bigknoxy.dumbkaiju.media.MediaNowPlayingStore
+import io.github.bigknoxy.dumbkaiju.media.formatNowPlaying
+import io.github.bigknoxy.dumbkaiju.media.isNotificationListenerEnabled
 import io.github.bigknoxy.dumbkaiju.terminal.HerdrConnectionState
 import io.github.bigknoxy.dumbkaiju.terminal.TerminalKey
 import io.github.bigknoxy.dumbkaiju.ui.LauncherUiState
@@ -173,6 +176,7 @@ fun HomeScreen(
     }
 
     val deviceStatus by DeviceStatusMonitor.getInstance(context).status.collectAsStateWithLifecycle()
+    val nowPlayingTrack by MediaNowPlayingStore.currentTrack.collectAsStateWithLifecycle()
 
     var activeFolderId by remember { mutableStateOf<String?>(null) }
     var pendingUnpinApp by remember { mutableStateOf<AppInfo?>(null) }
@@ -460,6 +464,10 @@ fun HomeScreen(
                     .takeIf { it.isNotBlank() }
                     ?.uppercase(Locale.US)
                 ?: "NO AUDIO APP"
+            val isNowPlaying = nowPlayingTrack?.isPlaying == true
+            val showGrantTrackInfo = uiState.isMusicActive &&
+                nowPlayingTrack == null &&
+                !isNotificationListenerEnabled(context)
 
             KaijuPanel(
                 modifier = Modifier.fillMaxWidth(),
@@ -474,7 +482,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "MEDIA // $mediaAppLabel",
+                            text = formatNowPlaying(nowPlayingTrack, mediaAppLabel),
                             style = MaterialTheme.typography.labelMedium,
                             color = palette.primary,
                             maxLines = 1,
@@ -494,11 +502,42 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = if (uiState.isMusicActive) "STREAM: ACTIVE" else "STREAM: STANDBY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.isMusicActive) palette.accent else palette.muted
-                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(end = 8.dp)
+                        ) {
+                            Text(
+                                text = when {
+                                    isNowPlaying -> "NOW PLAYING"
+                                    uiState.isMusicActive -> "STREAM: ACTIVE"
+                                    else -> "STREAM: STANDBY"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isNowPlaying || uiState.isMusicActive) {
+                                    palette.accent
+                                } else {
+                                    palette.muted
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (showGrantTrackInfo) {
+                                Text(
+                                    text = "[GRANT TRACK INFO]",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.clickable {
+                                        tryStartActivity(
+                                            context,
+                                            Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                        )
+                                    }
+                                )
+                            }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             KaijuButton(
                                 label = "[<<]",
