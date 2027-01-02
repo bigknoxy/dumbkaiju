@@ -87,6 +87,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        activeViewModel?.refreshWeatherIfStale()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -340,7 +345,8 @@ private fun DumbKaijuApp(
                         onAddCustomUrl = viewModel::addIntelFeedCustomUrl,
                         onRemoveCustomUrl = viewModel::removeIntelFeedCustomUrl,
                         onNavigateHome = { viewModel.navigateTo(LauncherScreen.HOME) },
-                        onRefresh = { viewModel.refreshIntelFeed(forceRefresh = true) }
+                        onRefresh = { viewModel.refreshIntelFeed(forceRefresh = true) },
+                        statusMessage = uiState.statusMessage
                     )
                 }
 

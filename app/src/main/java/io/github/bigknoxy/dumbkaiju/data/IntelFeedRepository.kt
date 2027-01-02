@@ -14,7 +14,9 @@ import kotlinx.coroutines.withContext
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
@@ -85,7 +87,9 @@ data class IntelFeedItem(
     val pubDate: String,
     val imageUrl: String? = null,
     val summary: String = "",
-    val category: String = ""
+    val category: String = "",
+    val publishedAtLabel: String = pubDate,
+    val publishedEpochMs: Long = 0L
 )
 
 private val HTML_TAG_REGEX = Regex("""<[^>]+>""")
@@ -359,36 +363,51 @@ class IntelFeedRepository {
     }
 
     private fun fetchFeed(url: String, defaultSource: String): FeedFetchResult {
-        var connection: HttpURLConnection? = null
-        return try {
-            val (cleanUrl, authHeader) = parseUrlWithBasicAuth(url)
-            connection = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", USER_AGENT)
-                if (authHeader != null) {
-                    setRequestProperty("Authorization", authHeader)
+        var lastResult = FeedFetchResult(errorMessage = "OFFLINE")
+        repeat(2) { attempt ->
+            var connection: HttpURLConnection? = null
+            try {
+                val (cleanUrl, authHeader) = parseUrlWithBasicAuth(url)
+                connection = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", USER_AGENT)
+                    if (authHeader != null) {
+                        setRequestProperty("Authorization", authHeader)
+                    }
                 }
-            }
 
-            val code = connection.responseCode
-            if (code !in 200..299) {
-                return FeedFetchResult(errorMessage = "HTTP $code")
-            }
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    return FeedFetchResult(errorMessage = "HTTP $code")
+                }
 
-            val parsed = connection.inputStream.use { stream ->
-                parseRssFeed(stream, defaultSource)
+                val parsed = connection.inputStream.use { stream ->
+                    parseRssFeed(stream, defaultSource)
+                }
+                return FeedFetchResult(items = parsed)
+            } catch (e: SocketTimeoutException) {
+                lastResult = FeedFetchResult(
+                    errorMessage = e.message?.uppercase(Locale.US)?.take(32) ?: "TIMEOUT"
+                )
+            } catch (e: IOException) {
+                lastResult = FeedFetchResult(
+                    errorMessage = e.message?.uppercase(Locale.US)?.take(32) ?: "OFFLINE"
+                )
+            } catch (e: Exception) {
+                return FeedFetchResult(
+                    errorMessage = e.message?.uppercase(Locale.US)?.take(32) ?: "OFFLINE"
+                )
+            } finally {
+                connection?.disconnect()
             }
-            FeedFetchResult(items = parsed)
-        } catch (e: Exception) {
-            FeedFetchResult(
-                errorMessage = e.message?.uppercase(Locale.US)?.take(32) ?: "OFFLINE"
-            )
-        } finally {
-            connection?.disconnect()
+            if (attempt == 0) {
+                runCatching { Thread.sleep(RETRY_BACKOFF_MS) }
+            }
         }
+        return lastResult
     }
 
     private fun mergeFeedItems(feedLists: List<List<IntelFeedItem>>): List<IntelFeedItem> {
@@ -685,10 +704,11 @@ class IntelFeedRepository {
     companion object {
         private const val CACHE_TTL_MS = 30L * 60L * 1000L
         private const val CONNECT_TIMEOUT_MS = 15_000
-        private const val READ_TIMEOUT_MS = 15_000
+        private const val READ_TIMEOUT_MS = 25_000
+        private const val RETRY_BACKOFF_MS = 1_000L
         private const val MAX_FEED_URLS = 6
-        private const val MAX_ITEMS = 100
-        private const val MAX_ITEMS_PER_FEED = 100
+        private const val MAX_ITEMS = 500
+        private const val MAX_ITEMS_PER_FEED = 500
         private const val USER_AGENT = "DumbKaiju-Android"
         private const val DEFAULT_SOURCE = "WIRE"
         private const val BBC_SOURCE = "BBC WORLD"

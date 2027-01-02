@@ -22,6 +22,7 @@ import io.github.bigknoxy.dumbkaiju.data.DailyUsageReport
 import io.github.bigknoxy.dumbkaiju.data.DownloadInstallResult
 import io.github.bigknoxy.dumbkaiju.data.EssentialAppsViewMode
 import io.github.bigknoxy.dumbkaiju.data.HerdrAuthMode
+import io.github.bigknoxy.dumbkaiju.data.IntelFeedCache
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedRepository
 import io.github.bigknoxy.dumbkaiju.data.IntelFeedUiState
 import io.github.bigknoxy.dumbkaiju.data.LauncherPreferences
@@ -53,6 +54,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.util.Locale
 
@@ -119,6 +121,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val weatherRepository = WeatherRepository(application)
     private val calendarRepository = CalendarRepository(application)
     private val intelFeedRepository = IntelFeedRepository()
+    private val intelFeedCacheFile = File(application.cacheDir, INTEL_FEED_CACHE_FILE_NAME)
     private val herdrSecretStore = HerdrSecretStore(application)
     private val herdrSshClient = HerdrSshClient()
     private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -158,6 +161,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshHerdrSecretFlags()
         observeHerdrConnection()
         refreshAll()
+        viewModelScope.launch {
+            while (true) {
+                delay(WEATHER_PERIODIC_REFRESH_MS)
+                refreshWeatherIfStale()
+            }
+        }
     }
 
     private fun observeHerdrConnection() {
@@ -329,6 +338,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshWeatherIfStale() {
+        refreshWeather(forceRefresh = false)
+    }
+
     fun refreshCalendar() {
         lastCalendarRefreshElapsedMs = SystemClock.elapsedRealtime()
         viewModelScope.launch {
@@ -341,6 +354,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         if (forceRefresh || _uiState.value.intelFeedState !is IntelFeedUiState.Ready) {
             _uiState.update { it.copy(intelFeedState = IntelFeedUiState.Loading) }
         }
+
+        val cachedPayload = runCatching {
+            IntelFeedCache.loadFromFile(intelFeedCacheFile)
+        }.getOrNull()
+        val cachedItems = cachedPayload?.items.orEmpty()
+        if (cachedItems.isNotEmpty() && _uiState.value.intelFeedState !is IntelFeedUiState.Ready) {
+            _uiState.update { it.copy(intelFeedState = IntelFeedUiState.Ready(cachedItems)) }
+        }
+
         viewModelScope.launch {
             val settings = preferences.settingsFlow.first()
             val result = intelFeedRepository.getFeed(
@@ -349,7 +371,48 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 customUrls = settings.intelFeedCustomUrls,
                 forceRefresh = forceRefresh
             )
-            _uiState.update { it.copy(intelFeedState = result) }
+            when (result) {
+                is IntelFeedUiState.Ready -> {
+                    if (result.items.isNotEmpty()) {
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                IntelFeedCache.saveToFile(
+                                    intelFeedCacheFile,
+                                    result.items,
+                                    System.currentTimeMillis()
+                                )
+                            }
+                        }
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            intelFeedState = result,
+                            statusMessage = if (state.statusMessage == FEED_TIMEOUT_STATUS) {
+                                null
+                            } else {
+                                state.statusMessage
+                            }
+                        )
+                    }
+                }
+
+                is IntelFeedUiState.Error -> {
+                    if (cachedItems.isNotEmpty()) {
+                        _uiState.update { state ->
+                            state.copy(
+                                intelFeedState = IntelFeedUiState.Ready(cachedItems),
+                                statusMessage = FEED_TIMEOUT_STATUS
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(intelFeedState = result) }
+                    }
+                }
+
+                IntelFeedUiState.Loading -> {
+                    _uiState.update { it.copy(intelFeedState = result) }
+                }
+            }
         }
     }
 
@@ -1320,5 +1383,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     companion object {
         private const val TELEMETRY_REFRESH_INTERVAL_MS = 60_000L
         private const val PACKAGE_RELOAD_DEBOUNCE_MS = 300L
+        private const val WEATHER_PERIODIC_REFRESH_MS = 30 * 60_000L
+        private const val INTEL_FEED_CACHE_FILE_NAME = "intel_feed_cache.json"
+        private const val FEED_TIMEOUT_STATUS = "FEED TIMEOUT \u2014 SHOWING CACHED DISPATCHES"
     }
 }

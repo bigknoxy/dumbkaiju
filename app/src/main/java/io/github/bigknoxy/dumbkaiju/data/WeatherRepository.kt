@@ -16,6 +16,17 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
+const val WEATHER_CACHE_TTL_MS: Long = 15 * 60_000L
+
+fun shouldRefreshWeather(
+    lastFetchedAtMs: Long,
+    nowMs: Long,
+    ttlMs: Long = WEATHER_CACHE_TTL_MS,
+    forceRefresh: Boolean = false
+): Boolean = forceRefresh ||
+    lastFetchedAtMs <= 0L ||
+    (nowMs - lastFetchedAtMs) >= ttlMs
+
 data class ForecastDay(
     val dayLabel: String,
     val conditionLabel: String,
@@ -47,10 +58,9 @@ class WeatherRepository(private val context: Context) {
         val (lat, lon, usingDefault) = resolveCoordinates()
         val now = System.currentTimeMillis()
         val cached = sharedCachedWeather
-        if (!forceRefresh &&
-            cached != null &&
-            (now - sharedCachedAtMs) < CACHE_TTL_MS &&
-            sharedCachedUsedDefault == usingDefault
+        if (cached != null &&
+            sharedCachedUsedDefault == usingDefault &&
+            !shouldRefreshWeather(sharedCachedAtMs, now, WEATHER_CACHE_TTL_MS, forceRefresh)
         ) {
             return@withContext WeatherUiState.Ready(cached)
         }
@@ -66,9 +76,11 @@ class WeatherRepository(private val context: Context) {
         try {
             connection = (URL(urlString).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                useCaches = false
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("User-Agent", USER_AGENT)
+                setRequestProperty("Cache-Control", "no-cache")
             }
 
             val code = connection.responseCode
@@ -189,7 +201,6 @@ class WeatherRepository(private val context: Context) {
     }
 
     companion object {
-        private const val CACHE_TTL_MS = 30L * 60L * 1000L
         private const val USER_AGENT = "DumbKaiju-Android"
         private const val DEFAULT_LATITUDE = 35.6762
         private const val DEFAULT_LONGITUDE = 139.6503
